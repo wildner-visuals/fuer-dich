@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Für dich</title>
+<meta name="description" content="Kleine Gesten und Ideen für die Beziehung – privat und offline.">
+<meta name="theme-color" content="#fbf6f0" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1f1917" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Für dich">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <header class="top"><h1 id="title"></h1><p id="subtitle"></p></header>
+  <main id="view" tabindex="-1"></main>
+  <nav class="tabbar" aria-label="Hauptnavigation">
+    <button data-tab="heute"><span class="ti">🌿</span><span>Heute</span></button>
+    <button data-tab="vorlieben"><span class="ti">📝</span><span>Vorlieben</span></button>
+    <button data-tab="ideen"><span class="ti">🎁</span><span>Ideen</span></button>
+    <button data-tab="mehr"><span class="ti">⚙️</span><span>Mehr</span></button>
+  </nav>
+</div>
+<div id="sheet-root"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

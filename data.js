@@ -1,0 +1,195 @@
+/* Inhalte der App (ohne persönliche Daten).
+   WICHTIG: IDs der Aufgaben = Position im Array + 1. Nur am Ende anhängen, nie umsortieren,
+   sonst passen gespeicherte Fortschritte nicht mehr. */
+
+const TASK_GROUPS = {
+  n: { label: 'Nähe', icon: '🤗' },
+  w: { label: 'Worte', icon: '💬' },
+  h: { label: 'Hilfe', icon: '🤝' },
+  u: { label: 'Überraschung', icon: '🎁' },
+  z: { label: 'Zeit', icon: '⏳' },
+};
+
+const TASKS = [
+  // Nähe (1–20)
+  ['n', 'Umarme sie 3 Minuten lang – ohne etwas zu sagen und ohne aufs Handy zu schauen.'],
+  ['n', 'Gib ihr eine Minute lang eine sanfte Nacken- oder Schultermassage.'],
+  ['n', 'Nimm sie heute spontan in den Arm, wenn sie es nicht erwartet.'],
+  ['n', 'Halte beim Spazieren oder auf dem Sofa einfach ihre Hand.'],
+  ['n', 'Gib ihr einen langen Kuss – wie ganz am Anfang.'],
+  ['n', 'Streichle ihr eine Weile über den Rücken oder durchs Haar.'],
+  ['n', 'Kuschle dich heute Abend 10 Minuten an sie – ganz ohne Bildschirm.'],
+  ['n', 'Gib ihr einen Kuss auf die Stirn und sag nichts dazu.'],
+  ['n', 'Massiere ihr 5 Minuten die Füße.'],
+  ['n', 'Tanzt einen Song lang zusammen in der Küche oder im Wohnzimmer.'],
+  ['n', 'Setz dich heute beim Fernsehen ganz nah zu ihr.'],
+  ['n', 'Verabschiede dich heute besonders liebevoll: Umarmung und Kuss, ganz bewusst.'],
+  ['n', 'Schau ihr eine Minute lang einfach nur in die Augen und lächle.'],
+  ['n', 'Nimm ihre Hand und halte sie, während ihr euch unterhaltet.'],
+  ['n', 'Umarme sie von hinten, wenn sie gerade mit etwas beschäftigt ist.'],
+  ['n', 'Leg ihr eine Decke um, wenn sie auf dem Sofa sitzt – und bleib kurz bei ihr.'],
+  ['n', 'Kraul ihr den Kopf, während ihr zusammen etwas schaut.'],
+  ['n', 'Gib ihr heute dreimal einen kleinen Kuss, einfach so zwischendurch.'],
+  ['n', 'Nimm sie in den Arm und frag: „Wie geht es dir wirklich?“ – und hör in Ruhe zu.'],
+  ['n', 'Geh heute gemeinsam mit ihr ins Bett und redet noch ein paar Minuten.'],
+
+  // Worte (21–40)
+  ['w', 'Sag ihr drei Dinge, auf die du an ihr stolz bist.'],
+  ['w', 'Mach ihr ein ehrliches Kompliment – nicht über das Aussehen, sondern über ihren Charakter.'],
+  ['w', 'Mach ihr ein ganz konkretes Kompliment zu ihrem Aussehen.'],
+  ['w', 'Sag ihr, was du an ihr am meisten bewunderst.'],
+  ['w', 'Schreib ihr eine kurze Nachricht: „Ich denk an dich“ – mit einem Grund dazu.'],
+  ['w', 'Sag heute dreimal „Danke“ für Kleinigkeiten, die sonst selbstverständlich wirken.'],
+  ['w', 'Erzähl ihr von einem Moment mit ihr, an den du gern zurückdenkst.'],
+  ['w', 'Sag ihr, was dich an ihr zum Lachen bringt.'],
+  ['w', 'Sag ihr: „Ich bin froh, dass es dich gibt“ – und warum.'],
+  ['w', 'Schreib einen kleinen Zettel mit lieben Worten und leg ihn dorthin, wo sie ihn findet.'],
+  ['w', 'Sag ihr, was du an eurem gemeinsamen Alltag besonders magst.'],
+  ['w', 'Erzähl ihr, was dir bei eurem ersten Treffen an ihr aufgefallen ist.'],
+  ['w', 'Frag sie, was sie heute am meisten gefreut hat – und hör ganz zu.'],
+  ['w', 'Sag ihr, wofür du ihr dankbar bist – eine Sache, die sie vielleicht gar nicht weiß.'],
+  ['w', 'Schick ihr heute eine liebe Sprachnachricht.'],
+  ['w', 'Sag ihr, welche ihrer Eigenschaften dir Kraft gibt.'],
+  ['w', 'Lobe etwas, das sie heute gut gemacht hat – egal wie klein.'],
+  ['w', 'Nenne eine Sache, die sie besser kann als du, und sag es anerkennend.'],
+  ['w', 'Sag ihr heute Morgen etwas Liebes, bevor ihr in den Tag startet.'],
+  ['w', 'Sag ihr, worauf du dich mit ihr in der nächsten Zeit freust.'],
+
+  // Hilfe (41–60)
+  ['h', 'Übernimm heute eine Aufgabe im Haushalt, die sonst sie macht.'],
+  ['h', 'Koch oder bestell heute das Essen – und räum danach alles auf.'],
+  ['h', 'Mach ihr einen Kaffee oder Tee, so wie sie ihn mag, und bring ihn ihr.'],
+  ['h', 'Räum etwas auf, das sie schon länger stört.'],
+  ['h', 'Frag: „Was kann ich dir heute abnehmen?“ – und mach es dann wirklich.'],
+  ['h', 'Bring ihr das Frühstück ans Bett oder an den Tisch.'],
+  ['h', 'Beziehe heute das Bett frisch, damit sie sich abends freut.'],
+  ['h', 'Bereite ihr einen Snack oder eine Wasserflasche für unterwegs vor.'],
+  ['h', 'Erledige einen Einkauf oder Weg, den sonst sie macht.'],
+  ['h', 'Mach heute den Abwasch, ohne dass sie fragen muss.'],
+  ['h', 'Kümmere dich um etwas auf ihrer To-do-Liste, das sie schon lange vor sich herschiebt.'],
+  ['h', 'Sorge dafür, dass sie heute Abend 30 Minuten nur für sich hat.'],
+  ['h', 'Lass ihr ein warmes Bad ein oder bereite alles dafür vor.'],
+  ['h', 'Putz etwas, das sonst sie putzt – Bad, Spiegel oder Küche.'],
+  ['h', 'Bring ihr etwas Kleines vom Einkaufen mit, das sie mag.'],
+  ['h', 'Räum die Spülmaschine ein oder aus – ohne Kommentar.'],
+  ['h', 'Plane das Essen für morgen, damit sie nicht überlegen muss.'],
+  ['h', 'Triff heute eine Entscheidung für euch beide, etwa das Abendessen – so, dass sie sich freut.'],
+  ['h', 'Denk an einen Termin von ihr und frag danach, wie er gelaufen ist.'],
+  ['h', 'Mach ihr etwas Warmes zu trinken, ohne dass sie darum bitten muss.'],
+
+  // Überraschung (61–80)
+  ['u', 'Kauf ihr eine kleine Blume oder einen Strauß – ohne Anlass.'],
+  ['u', 'Bring ihr ihre Lieblingssüßigkeit mit.'],
+  ['u', 'Schreib 5 Gründe auf, warum du sie liebst, und gib ihr den Zettel.'],
+  ['u', 'Spiel ihr ein Lieblingslied vor und sag: „Das ist für dich.“'],
+  ['u', 'Mach ein Foto von etwas, das dich an sie erinnert, und schick es ihr.'],
+  ['u', 'Plane ein kleines Abendessen zu Hause bei Kerzenlicht.'],
+  ['u', 'Steck einen Zettel mit lieben Worten in ihre Tasche oder Jacke.'],
+  ['u', 'Besorge etwas, das sie sich neulich gewünscht hat – auch eine Kleinigkeit zählt.'],
+  ['u', 'Bring ihr einen Kaffee oder Tee von unterwegs mit.'],
+  ['u', 'Such ein schönes gemeinsames Foto heraus und schick es ihr mit einem Satz dazu.'],
+  ['u', 'Überrasche sie mit einem kurzen Spaziergang zu ihrem Lieblingsort.'],
+  ['u', 'Schreib auf, was du im nächsten Jahr mit ihr erleben möchtest, und zeig es ihr.'],
+  ['u', 'Bring ihr ein Stück Kuchen oder ihr liebstes Gebäck mit.'],
+  ['u', 'Deck heute den Tisch schön – mit einer Kerze oder einer Blume.'],
+  ['u', 'Koch oder bestell ihr Lieblingsessen.'],
+  ['u', 'Greif etwas auf, das sie neulich erwähnt hat – und mach etwas daraus.'],
+  ['u', 'Schreib oder mal ihr eine kleine Karte – auch wenn sie unperfekt ist.'],
+  ['u', 'Stell ihr etwas hin, das sie gern mag, und sag nichts dazu.'],
+  ['u', 'Plane für dieses Wochenende eine Kleinigkeit, auf die sie sich freuen kann.'],
+  ['u', 'Mach etwas, das sie dir schon lange vorschlägt und das du bisher aufgeschoben hast.'],
+
+  // Zeit (81–100)
+  ['z', 'Leg heute Abend 30 Minuten das Handy weg und sei ganz für sie da.'],
+  ['z', 'Frag sie nach ihrem Tag und stell mindestens drei Nachfragen.'],
+  ['z', 'Geht heute 15 Minuten gemeinsam vor die Tür – ohne Ziel.'],
+  ['z', 'Spielt zusammen ein Spiel – Karten, Brettspiel oder Quiz.'],
+  ['z', 'Schaut euch gemeinsam alte Fotos an.'],
+  ['z', 'Kocht heute zusammen etwas.'],
+  ['z', 'Such einen Film oder eine Serie aus, die sie gern mag, und schaut sie zusammen.'],
+  ['z', 'Frag sie nach einem Traum oder Plan für die Zukunft und hör zu.'],
+  ['z', 'Iss heute eine Mahlzeit mit ihr ohne Handy und Fernseher.'],
+  ['z', 'Frag sie, was sie sich für euch beide mehr wünscht – und hör zu, ohne dich zu rechtfertigen.'],
+  ['z', 'Räumt zusammen 5 Minuten auf und gönnt euch danach etwas zu trinken.'],
+  ['z', 'Erzählt euch gegenseitig je ein schönes Erlebnis aus der Kindheit.'],
+  ['z', 'Überlegt zusammen ein Ziel für einen Ausflug in den nächsten Wochen.'],
+  ['z', 'Lass dir von ihr etwas aus ihrem Interessengebiet erzählen und frag nach.'],
+  ['z', 'Frag: „Gibt es etwas, das ich öfter tun könnte?“ – und nimm die Antwort ernst.'],
+  ['z', 'Schreib oder ruf ihr in der Mittagspause an, nur um zu fragen, wie es ihr geht.'],
+  ['z', 'Holt euch gemeinsam ein Eis oder einen Kaffee to go.'],
+  ['z', 'Sitzt 10 Minuten zusammen am Fenster oder auf dem Balkon und redet über nichts Besonderes.'],
+  ['z', 'Lass sie heute das Programm für den Abend bestimmen – und mach mit Freude mit.'],
+  ['z', 'Sag ihr am Ende des Tages, was heute schön an ihr war.'],
+].map((t, i) => ({ id: i + 1, g: t[0], t: t[1] }));
+
+/* ---------- Vorlieben ---------- */
+const PREF_CATS = {
+  essen: { label: 'Essen & Trinken', icon: '🍰' },
+  style: { label: 'Mode & Schmuck', icon: '👗' },
+  beauty: { label: 'Düfte & Pflege', icon: '🌸' },
+  wellness: { label: 'Wellness & Ruhe', icon: '🛁' },
+  hobby: { label: 'Hobbys & Sport', icon: '🎨' },
+  kultur: { label: 'Bücher, Filme, Musik', icon: '🎬' },
+  reisen: { label: 'Reisen & Orte', icon: '🧳' },
+  wohnen: { label: 'Wohnen & Deko', icon: '🕯️' },
+  sonstiges: { label: 'Sonstiges', icon: '✨' },
+};
+
+/* ---------- Geschenk- & Ideenvorschläge ---------- */
+const DIRECTIONS = {
+  wohlfuehlen: { label: 'Wohlfühlen', icon: '🛋️', sub: 'Ruhe, Verwöhnen, Gemütlichkeit' },
+  aktiv: { label: 'Aktiv', icon: '🚴', sub: 'Bewegung, Neues ausprobieren' },
+  erlebnis: { label: 'Erlebnis', icon: '🎟️', sub: 'Gemeinsame Zeit, besondere Momente' },
+};
+
+// o: g = Geburtstag, w = Weihnachten (beide = beides); c = passende Vorlieben-Kategorien
+const IDEAS = [
+  // Wohlfühlen
+  { id: 'w1', d: 'wohlfuehlen', o: 'gw', c: ['wellness', 'beauty'], t: 'Wellness-Box', x: 'Badezusatz, Gesichtsmaske, Kerze und ihr Lieblingstee – liebevoll selbst zusammengestellt.' },
+  { id: 'w2', d: 'wohlfuehlen', o: 'gw', c: ['wellness'], t: 'Massage-Gutschein', x: 'Entweder professionell gebucht oder als „Massage von dir“ mit festem Termin.' },
+  { id: 'w3', d: 'wohlfuehlen', o: 'w', c: ['wohnen', 'wellness'], t: 'Kuschelpaket', x: 'Weiche Decke, dicke Socken und eine Wärmflasche – dazu ein gemeinsamer Sofa-Abend.' },
+  { id: 'w4', d: 'wohlfuehlen', o: 'gw', c: ['wohnen', 'beauty'], t: 'Duftkerze oder Raumduft', x: 'Ein Duft, der zu ihr passt. Am besten mit etwas, das du über ihre Lieblingsdüfte weißt.' },
+  { id: 'w5', d: 'wohlfuehlen', o: 'gw', c: ['beauty'], t: 'Lieblingsparfum oder Pflegeserie', x: 'Wenn sie schon eines nutzt: genau das. Sonst lieber ein Gutschein für die Parfümerie.' },
+  { id: 'w6', d: 'wohlfuehlen', o: 'gw', c: ['essen'], t: 'Genießerbox', x: 'Feine Schokolade, Pralinen oder ihre Lieblingssnacks, hübsch verpackt.' },
+  { id: 'w7', d: 'wohlfuehlen', o: 'gw', c: ['kultur'], t: 'Lese- oder Filmabend-Paket', x: 'Ein Buch oder Film, den sie lieben könnte, dazu Tee, Snacks und eine Kerze.' },
+  { id: 'w8', d: 'wohlfuehlen', o: 'gw', c: ['sonstiges', 'kultur'], t: 'Fotobuch eurer Zeit', x: 'Die schönsten gemeinsamen Momente mit kleinen Notizen von dir.' },
+  { id: 'w9', d: 'wohlfuehlen', o: 'gw', c: ['style'], t: 'Schmuckstück mit Bedeutung', x: 'Etwas Schlichtes, mit Gravur oder einer kleinen Geschichte dahinter.' },
+  { id: 'w10', d: 'wohlfuehlen', o: 'g', c: ['wohnen'], t: 'Blumen oder eine Pflanze', x: 'Ein schöner Strauß oder eine Zimmerpflanze, die sie lange begleitet.' },
+  { id: 'w11', d: 'wohlfuehlen', o: 'gw', c: ['wellness', 'reisen'], t: 'Therme oder Spa-Tag', x: 'Ein Tag Entspannung in einer Therme, mit gutem Essen danach.' },
+
+  // Aktiv
+  { id: 'a1', d: 'aktiv', o: 'gw', c: ['hobby', 'wellness'], t: 'Yoga- oder Pilates-Kurs', x: 'Schnupperstunden oder eine 10er-Karte im Studio ihrer Wahl.' },
+  { id: 'a2', d: 'aktiv', o: 'gw', c: ['hobby', 'reisen'], t: 'Wanderung mit Picknick', x: 'Ein schöner Weg, ein liebevoll gepackter Rucksack und ein Gipfel- oder Seeblick.' },
+  { id: 'a3', d: 'aktiv', o: 'g', c: ['hobby', 'essen'], t: 'Fahrradtour mit Überraschungsstopp', x: 'Eine Route mit Café oder Badestelle unterwegs.' },
+  { id: 'a4', d: 'aktiv', o: 'gw', c: ['hobby'], t: 'Tanzkurs zu zweit', x: 'Salsa, Standard oder Swing – ein paar Abende, die zusammenschweißen.' },
+  { id: 'a5', d: 'aktiv', o: 'gw', c: ['hobby'], t: 'Klettern, Bouldern oder Eislaufen', x: 'Etwas Neues ausprobieren, bei dem ihr euch gegenseitig helft.' },
+  { id: 'a6', d: 'aktiv', o: 'gw', c: ['style', 'hobby'], t: 'Sportbekleidung oder gute Laufschuhe', x: 'Wenn sie gern läuft oder trainiert: ein Teil, das sie sich selbst nicht kaufen würde.' },
+  { id: 'a7', d: 'aktiv', o: 'w', c: ['hobby', 'sonstiges'], t: 'Aktiv-Adventskalender', x: '24 kleine Mini-Aktionen für die Adventszeit: Spaziergang, Tanz, Eis im Winter …' },
+  { id: 'a8', d: 'aktiv', o: 'g', c: ['hobby', 'reisen'], t: 'Stand-up-Paddling oder Kanu', x: 'Ein Tag auf dem Wasser, danach gemeinsames Essen am Ufer.' },
+  { id: 'a9', d: 'aktiv', o: 'gw', c: ['hobby', 'kultur'], t: 'Workshop zum Selbermachen', x: 'Töpfern, Malen, Blumenbinden oder Brotbacken – etwas, das sie selbst gestalten kann.' },
+
+  // Erlebnis
+  { id: 'e1', d: 'erlebnis', o: 'gw', c: ['reisen'], t: 'Wochenendtrip', x: 'Eine Stadt oder ein Ort, von dem sie schon mal geschwärmt hat. Nur ihr zwei.' },
+  { id: 'e2', d: 'erlebnis', o: 'gw', c: ['kultur'], t: 'Konzert-, Theater- oder Kinokarten', x: 'Für eine Band, ein Stück oder einen Film, die sie mag – mit schönem Abend drumherum.' },
+  { id: 'e3', d: 'erlebnis', o: 'gw', c: ['essen'], t: 'Kochkurs oder Verkostung', x: 'Gemeinsam lernen und genießen: Pasta, Sushi, Wein, Schokolade …' },
+  { id: 'e4', d: 'erlebnis', o: 'gw', c: ['essen'], t: 'Besonderes Restaurant', x: 'Ein Tisch an einem Ort, an dem ihr sonst nicht essen würdet – plus Vorfreude als Gutschein.' },
+  { id: 'e5', d: 'erlebnis', o: 'gw', c: ['reisen', 'wellness'], t: 'Übernachtung an einem besonderen Ort', x: 'Baumhaus, Hütte, Boutique-Hotel oder Hausboot.' },
+  { id: 'e6', d: 'erlebnis', o: 'g', c: ['sonstiges'], t: 'Fotoshooting zu zweit', x: 'Schöne Erinnerungen, entspannt festgehalten.' },
+  { id: 'e7', d: 'erlebnis', o: 'w', c: ['essen', 'sonstiges'], t: 'Weihnachtsmarkt-Tag', x: 'Ein ganzer Nachmittag mit Glühwein, kleinen Überraschungen und Lichtern.' },
+  { id: 'e8', d: 'erlebnis', o: 'gw', c: ['sonstiges'], t: 'Überraschungstag mit Stationen', x: 'Kleine Umschläge führen sie durch einen Tag – jede Station ein Programmpunkt.' },
+  { id: 'e9', d: 'erlebnis', o: 'w', c: ['reisen'], t: 'Reise als Gutschein', x: 'Ein selbstgebastelter Gutschein für eine Reise im nächsten Jahr, die ihr gemeinsam plant.' },
+  { id: 'e10', d: 'erlebnis', o: 'g', c: ['kultur', 'sonstiges'], t: 'Ballonfahrt oder besonderer Ausflug', x: 'Etwas, das sie nicht jeden Tag erlebt.' },
+];
+
+// Impulse aus eigenen Notizen, je Kategorie
+const PREF_STEMS = {
+  essen: 'Mach etwas daraus: koch, bestell oder schenk etwas rund um „{n}“.',
+  style: 'Schau, ob du etwas dazu findest: ein Teil oder Accessoire passend zu „{n}“.',
+  beauty: 'Ein kleines Pflege- oder Duftgeschenk passend zu „{n}“.',
+  wellness: 'Ein Moment der Ruhe rund um „{n}“ – plane ihn für sie mit.',
+  hobby: 'Unterstütze ihr Hobby: etwas Nützliches oder ein gemeinsamer Termin zu „{n}“.',
+  kultur: 'Ein Buch, ein Film oder ein Konzert rund um „{n}“.',
+  reisen: 'Ein Ausflug oder eine Reise mit Bezug zu „{n}“.',
+  wohnen: 'Etwas Schönes für zu Hause passend zu „{n}“.',
+  sonstiges: 'Greif „{n}“ auf – eine kleine Geste, die zeigt, dass du zugehört hast.',
+};

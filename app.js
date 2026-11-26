@@ -1,0 +1,374 @@
+'use strict';
+/* Für dich – lokale PWA. Alle Daten bleiben im Browser (localStorage), nichts wird gesendet. */
+
+const STORE_KEY = 'fuer-dich:v1';
+const APP_ID = 'fuer-dich';
+
+/* ---------- Hilfsfunktionen ---------- */
+const $ = (s, r = document) => r.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pad = n => String(n).padStart(2, '0');
+const dateStr = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const dayNum = s => { const [y, m, d] = s.split('-').map(Number); return Math.round(Date.UTC(y, m - 1, d) / 864e5); };
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const fmtDate = s => { const [y, m, d] = s.split('-'); return `${d}.${m}.${y}`; };
+const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+
+/* ---------- Speicher ---------- */
+let memoryOnly = null;
+function defaults() {
+  return {
+    app: APP_ID, version: 1,
+    settings: { name: '', birthday: '', lastExport: '' },
+    tasks: { round: 1, done: [], today: null, history: [] },
+    prefs: [], favs: [],
+  };
+}
+function normalize(raw) {
+  const d = defaults();
+  const r = raw && typeof raw === 'object' ? raw : {};
+  const s = r.settings || {};
+  d.settings.name = typeof s.name === 'string' ? s.name.slice(0, 40) : '';
+  d.settings.birthday = /^\d{4}-\d{2}-\d{2}$/.test(s.birthday || '') ? s.birthday : '';
+  d.settings.lastExport = typeof s.lastExport === 'string' ? s.lastExport : '';
+  const t = r.tasks || {};
+  const validId = id => Number.isInteger(id) && id >= 1 && id <= TASKS.length;
+  d.tasks.round = Number.isInteger(t.round) && t.round > 0 ? t.round : 1;
+  d.tasks.done = Array.isArray(t.done) ? [...new Set(t.done.filter(validId))] : [];
+  if (t.today && validId(t.today.id) && /^\d{4}-\d{2}-\d{2}$/.test(t.today.date || ''))
+    d.tasks.today = { date: t.today.date, id: t.today.id, done: !!t.today.done };
+  d.tasks.history = Array.isArray(t.history)
+    ? t.history.filter(h => h && validId(h.id) && /^\d{4}-\d{2}-\d{2}$/.test(h.date || '')).map(h => ({ date: h.date, id: h.id, round: h.round || 1 })) : [];
+  d.prefs = Array.isArray(r.prefs)
+    ? r.prefs.filter(p => p && typeof p.text === 'string' && p.text.trim()).map(p => ({
+        id: String(p.id || uid()), text: p.text.slice(0, 1000),
+        cat: PREF_CATS[p.cat] ? p.cat : 'sonstiges', neg: !!p.neg,
+        created: typeof p.created === 'string' ? p.created : dateStr(),
+      })) : [];
+  d.favs = Array.isArray(r.favs) ? r.favs.filter(f => IDEAS.some(i => i.id === f)) : [];
+  return d;
+}
+function load() {
+  try { const raw = localStorage.getItem(STORE_KEY); return normalize(raw ? JSON.parse(raw) : null); }
+  catch { memoryOnly = true; return defaults(); }
+}
+let S = load();
+function save() {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); }
+  catch { memoryOnly = true; toast('Speichern nicht möglich – bitte Backup exportieren.'); }
+}
+
+/* ---------- Tagesaufgabe ---------- */
+function unusedIds() { return TASKS.filter(t => !S.tasks.done.includes(t.id)).map(t => t.id); }
+function drawTask(excludeId) {
+  let pool = unusedIds();
+  if (!pool.length) { S.tasks.round++; S.tasks.done = []; pool = TASKS.map(t => t.id); }
+  const alt = pool.filter(id => id !== excludeId);
+  return pick(alt.length ? alt : pool);
+}
+function ensureToday() {
+  const today = dateStr();
+  if (!S.tasks.today || S.tasks.today.date !== today) {
+    S.tasks.today = { date: today, id: drawTask(), done: false };
+    save();
+  }
+}
+const taskById = id => TASKS.find(t => t.id === id);
+function streak() {
+  const days = new Set(S.tasks.history.map(h => h.date));
+  let n = 0, d = dayNum(dateStr());
+  if (!days.has(dateStr())) d--;
+  const toStr = x => { const dt = new Date(x * 864e5); return `${dt.getUTCFullYear()}-${pad(dt.getUTCMonth() + 1)}-${pad(dt.getUTCDate())}`; };
+  while (days.has(toStr(d))) { n++; d--; }
+  return n;
+}
+
+/* ---------- UI-Zustand ---------- */
+const ui = { tab: 'heute', filter: 'alle', occ: null, dir: 'wohlfuehlen', page: 0, favs: false, history: false };
+const partner = () => S.settings.name.trim();
+
+function daysUntil(month, day) {
+  const now = new Date(); const t0 = dayNum(dateStr(now));
+  let y = now.getFullYear();
+  let target = dayNum(`${y}-${pad(month)}-${pad(day)}`);
+  if (target < t0) target = dayNum(`${y + 1}-${pad(month)}-${pad(day)}`);
+  return target - t0;
+}
+function birthdayDays() {
+  const b = S.settings.birthday; if (!b) return null;
+  const [, m, d] = b.split('-').map(Number); return daysUntil(m, d);
+}
+const xmasDays = () => daysUntil(12, 24);
+const inDays = n => n === 0 ? 'heute' : n === 1 ? 'morgen' : `in ${n} Tagen`;
+
+/* ---------- Ansichten ---------- */
+function viewHeute() {
+  ensureToday();
+  const td = S.tasks.today, task = taskById(td.id), g = TASK_GROUPS[task.g];
+  const doneCount = S.tasks.done.length;
+  const recent = [...S.tasks.history].reverse().slice(0, 15);
+  let h = `<section class="card task ${td.done ? 'done' : ''}">
+    <span class="chip">${g.icon} ${g.label}</span>
+    ${td.done ? '<div class="done-badge">✓ Erledigt – schön gemacht!</div>' : ''}
+    <p class="big">${esc(task.t)}</p>
+    ${td.done ? '<p class="hint">Morgen wartet die nächste Aufgabe auf dich.</p>' : ''}
+  </section>`;
+  h += td.done
+    ? `<button class="btn ghost" data-act="undo-task">Doch noch nicht erledigt</button>`
+    : `<div class="stack"><button class="btn" data-act="done-task">✓ Erledigt</button>
+       <button class="btn secondary" data-act="swap-task">Andere Aufgabe</button></div>`;
+  h += `<div class="stats" style="margin-top:18px">
+    <div class="stat"><b>${streak()}</b><span>Tage in Folge</span></div>
+    <div class="stat"><b>${doneCount}/${TASKS.length}</b><span>Runde ${S.tasks.round}</span></div>
+    <div class="stat"><b>${S.tasks.history.length}</b><span>insgesamt</span></div></div>
+    <progress max="${TASKS.length}" value="${doneCount}" aria-label="Fortschritt der Runde"></progress>
+    <p class="hint">Jede Aufgabe kommt erst wieder, wenn alle ${TASKS.length} einmal dran waren. Wenn du „Andere Aufgabe“ wählst, bleibt die übersprungene im Topf.</p>`;
+  if (recent.length) {
+    h += `<button class="btn ghost small" style="margin-top:8px" data-act="toggle-history">${ui.history ? 'Verlauf ausblenden' : 'Verlauf anzeigen'}</button>`;
+    if (ui.history) h += `<ul class="list" style="margin-top:12px">${recent.map(r => `<li class="item"><div class="meta"><span>${fmtDate(r.date)}</span><span>${TASK_GROUPS[taskById(r.id).g].icon}</span></div><p>${esc(taskById(r.id).t)}</p></li>`).join('')}</ul>`;
+  }
+  return h;
+}
+
+function viewVorlieben() {
+  const f = ui.filter;
+  const list = S.prefs.filter(p => f === 'alle' || p.cat === f).sort((a, b) => b.created.localeCompare(a.created) || 0);
+  const used = new Set(S.prefs.map(p => p.cat));
+  let h = `<div class="filters" role="group" aria-label="Kategorie filtern">
+    <button class="pill" aria-pressed="${f === 'alle'}" data-act="filter" data-v="alle">Alle (${S.prefs.length})</button>
+    ${Object.entries(PREF_CATS).filter(([k]) => used.has(k)).map(([k, c]) => `<button class="pill" aria-pressed="${f === k}" data-act="filter" data-v="${k}">${c.icon} ${c.label}</button>`).join('')}</div>`;
+  if (!list.length) {
+    h += `<div class="empty"><span class="e">📝</span>${S.prefs.length ? 'Nichts in dieser Kategorie.' : `Noch nichts notiert.<br>Wenn ${partner() ? esc(partner()) : 'sie'} etwas erwähnt, was ${partner() ? 'sie' : 'sie'} mag oder gern hätte – halte es hier kurz fest.`}</div>`;
+  } else {
+    h += `<ul class="list">${list.map(p => {
+      const c = PREF_CATS[p.cat];
+      return `<li class="item ${p.neg ? 'neg' : ''}"><div class="meta"><span>${c.icon} ${c.label}${p.neg ? ' · Lieber nicht' : ''}</span>
+        <button class="icon-btn" data-act="edit-pref" data-id="${esc(p.id)}" aria-label="Bearbeiten">✏️</button></div><p>${esc(p.text)}</p></li>`;
+    }).join('')}</ul>`;
+  }
+  h += `<button class="fab" data-act="add-pref">＋ Notieren</button>`;
+  return h;
+}
+
+function seededRand(seed) { let x = seed * 9301 + 49297; return () => { x = (x * 9301 + 49297) % 233280; return x / 233280; }; }
+
+function viewIdeen() {
+  if (!ui.occ) ui.occ = xmasDays() <= (birthdayDays() ?? 9999) ? 'w' : 'g';
+  const goods = S.prefs.filter(p => !p.neg), bads = S.prefs.filter(p => p.neg);
+  const bd = birthdayDays();
+  let h = `<p class="hint" style="margin:0 2px 8px">Weihnachten ${inDays(xmasDays())}${bd !== null ? ` · Geburtstag ${inDays(bd)}` : ''}</p>`;
+  h += `<div class="seg two" role="group" aria-label="Anlass">
+    <button aria-pressed="${ui.occ === 'g'}" data-act="occ" data-v="g"><span class="e">🎂</span>Geburtstag</button>
+    <button aria-pressed="${ui.occ === 'w'}" data-act="occ" data-v="w"><span class="e">🎄</span>Weihnachten</button></div>
+    <span class="label">Richtung</span>
+    <div class="seg three" role="group" aria-label="Richtung">${Object.entries(DIRECTIONS).map(([k, d]) =>
+      `<button aria-pressed="${ui.dir === k}" data-act="dir" data-v="${k}"><span class="e">${d.icon}</span>${d.label}</button>`).join('')}</div>
+    <p class="hint" style="margin:8px 2px 16px">${DIRECTIONS[ui.dir].sub}</p>`;
+
+  if (bads.length) h += `<div class="card" style="padding:14px 16px"><b>Besser nicht:</b><div class="hint">${bads.map(b => esc(b.text)).join(' · ')}</div></div>`;
+
+  let pool = IDEAS.filter(i => i.d === ui.dir && i.o.includes(ui.occ));
+  if (ui.favs) pool = IDEAS.filter(i => S.favs.includes(i.id));
+  const rand = seededRand(7);
+  const scored = pool.map(i => {
+    const hits = goods.filter(p => i.c.includes(p.cat));
+    return { i, hits, s: hits.length * 2 + rand() };
+  }).sort((a, b) => b.s - a.s);
+
+  const perPage = 4;
+  const pages = Math.max(1, Math.ceil(scored.length / perPage));
+  const page = ui.page % pages;
+  const shown = ui.favs ? scored : scored.slice(page * perPage, page * perPage + perPage);
+
+  h += `<div class="row" style="margin-bottom:12px"><button class="pill" aria-pressed="${ui.favs}" data-act="toggle-favs">♥ Gemerkt (${S.favs.length})</button></div>`;
+  if (!shown.length) h += `<div class="empty"><span class="e">♡</span>Noch nichts gemerkt.</div>`;
+  h += shown.map(({ i, hits }) => {
+    const note = hits.length ? pick(hits.slice(0, 3)) : null;
+    const fav = S.favs.includes(i.id);
+    const dirTag = ui.favs ? `<span class="chip" style="margin-bottom:8px">${DIRECTIONS[i.d].icon} ${DIRECTIONS[i.d].label}</span><br>` : '';
+    return `<article class="card idea">${dirTag}<div style="display:flex;justify-content:space-between;align-items:flex-start"><h3>${esc(i.t)}</h3>
+      <button class="heart" data-act="fav" data-id="${i.id}" aria-label="${fav ? 'Nicht mehr merken' : 'Merken'}" aria-pressed="${fav}">${fav ? '♥' : '♡'}</button></div>
+      <p>${esc(i.x)}</p>
+      ${note ? `<div class="match">💡 Passt zu deiner Notiz: „${esc(note.text.length > 90 ? note.text.slice(0, 90) + '…' : note.text)}“</div>` : ''}</article>`;
+  }).join('');
+  if (!ui.favs && pages > 1) h += `<button class="btn secondary" data-act="more-ideas">Weitere Ideen (${page + 1}/${pages})</button>`;
+
+  if (!ui.favs) {
+    const inspo = goods.slice().sort((a, b) => (a.id + ui.page).localeCompare(b.id + ui.page)).slice(0, 3);
+    h += `<h2 style="font-size:18px;margin:24px 2px 10px">Aus deinen Notizen</h2>`;
+    h += inspo.length
+      ? inspo.map(p => `<div class="card" style="padding:16px"><div class="hint">${PREF_CATS[p.cat].icon} ${esc(p.text.length > 80 ? p.text.slice(0, 80) + '…' : p.text)}</div><div style="margin-top:4px">${esc(PREF_STEMS[p.cat].replace('{n}', p.text.length > 40 ? p.text.slice(0, 40) + '…' : p.text))}</div></div>`).join('')
+      : `<p class="hint">Sobald du unter „Vorlieben“ etwas notierst, entstehen hier persönliche Ideen – und passende Vorschläge oben werden vorne einsortiert.</p>`;
+  }
+  return h;
+}
+
+function viewMehr() {
+  const s = S.settings;
+  const stale = !s.lastExport || dayNum(dateStr()) - dayNum(s.lastExport) > 30;
+  return `
+  <section class="card"><h2>Persönliches</h2>
+    <label class="label" for="set-name" style="margin-top:4px">Name deiner Partnerin (optional, nur auf diesem Gerät)</label>
+    <input type="text" id="set-name" value="${esc(s.name)}" maxlength="40" autocomplete="off" autocapitalize="words">
+    <label class="label" for="set-bd">Ihr Geburtstag (für den Countdown)</label>
+    <input type="date" id="set-bd" value="${esc(s.birthday)}">
+  </section>
+  <section class="card"><h2>Backup</h2>
+    <p class="hint">Alle Daten liegen nur in diesem Browser. Sichere sie regelmäßig – besonders vor einem Gerätewechsel.</p>
+    <p class="hint">${s.lastExport ? `Letztes Backup: ${fmtDate(s.lastExport)}` : 'Noch kein Backup erstellt.'}${stale ? ' <b style="color:var(--accent)">⚠︎ Zeit für ein neues.</b>' : ''}</p>
+    <div class="stack"><button class="btn" data-act="export">Backup speichern / teilen</button>
+    <button class="btn secondary" data-act="import">Backup einspielen</button></div>
+    <input type="file" id="import-file" accept="application/json,.json" hidden>
+  </section>
+  <section class="card"><h2>Auf dem iPhone installieren</h2>
+    <p class="hint" style="margin:0">In Safari öffnen → Teilen-Symbol → „Zum Home-Bildschirm“. Danach startet die App wie eine normale App und funktioniert offline.</p></section>
+  <section class="card"><h2>Zurücksetzen</h2>
+    <div class="stack"><button class="btn danger" data-act="reset-tasks">Aufgaben-Fortschritt zurücksetzen</button>
+    <button class="btn danger" data-act="reset-all">Alle Daten löschen</button></div></section>
+  <p class="hint" style="text-align:center">Für dich · Version 1.0${memoryOnly ? '<br><b>Achtung: Speichern im Browser ist blockiert.</b>' : ''}</p>`;
+}
+
+/* ---------- Rendering ---------- */
+const TITLES = {
+  heute: () => ['Heute für ' + (partner() || 'sie'), new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })],
+  vorlieben: () => ['Vorlieben', 'Kleine Hinweise, die du sonst vergessen würdest'],
+  ideen: () => ['Geschenkideen', 'Passend zu Anlass und Richtung'],
+  mehr: () => ['Mehr', 'Einstellungen & Backup'],
+};
+function render(keepScroll) {
+  const y = window.scrollY;
+  const [t, sub] = TITLES[ui.tab]();
+  $('#title').textContent = t; $('#subtitle').textContent = sub;
+  $('#view').innerHTML = { heute: viewHeute, vorlieben: viewVorlieben, ideen: viewIdeen, mehr: viewMehr }[ui.tab]();
+  document.querySelectorAll('.tabbar button').forEach(b => b.setAttribute('aria-current', b.dataset.tab === ui.tab ? 'page' : 'false'));
+  window.scrollTo(0, keepScroll ? y : 0);
+}
+
+/* ---------- Toast & Sheet ---------- */
+let toastTimer;
+function toast(msg) {
+  const el = $('#toast'); el.textContent = msg; el.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 2400);
+}
+function closeSheet() { $('#sheet-root').innerHTML = ''; }
+function openPrefSheet(id) {
+  const p = id ? S.prefs.find(x => x.id === id) : null;
+  let cat = p ? p.cat : (ui.filter !== 'alle' ? ui.filter : 'sonstiges');
+  $('#sheet-root').innerHTML = `<div class="backdrop" data-act="close-sheet"><div class="sheet" role="dialog" aria-modal="true" aria-label="Vorliebe notieren">
+    <div class="grab"></div><h2>${p ? 'Notiz bearbeiten' : 'Neue Notiz'}</h2>
+    <label class="label" for="pref-text">Was hat sie erwähnt oder was magst du dir merken?</label>
+    <textarea id="pref-text" maxlength="1000" placeholder="z. B. liebt Pistazieneis, wünscht sich Wanderschuhe …">${p ? esc(p.text) : ''}</textarea>
+    <span class="label">Kategorie</span>
+    <div class="seg three" id="cat-seg">${Object.entries(PREF_CATS).map(([k, c]) => `<button type="button" data-cat="${k}" aria-pressed="${k === cat}"><span class="e">${c.icon}</span><span style="font-size:12px">${c.label}</span></button>`).join('')}</div>
+    <label class="check"><input type="checkbox" id="pref-neg" ${p && p.neg ? 'checked' : ''}> Lieber nicht (mag sie nicht / schon vorhanden)</label>
+    <div class="stack" style="margin-top:16px"><button class="btn" id="pref-save">Speichern</button>
+    ${p ? '<button class="btn danger" id="pref-del">Löschen</button>' : ''}</div></div></div>`;
+  const sheet = $('.sheet');
+  sheet.addEventListener('click', e => e.stopPropagation());
+  $('#cat-seg').addEventListener('click', e => {
+    const b = e.target.closest('[data-cat]'); if (!b) return; cat = b.dataset.cat;
+    document.querySelectorAll('#cat-seg button').forEach(x => x.setAttribute('aria-pressed', x === b));
+  });
+  $('#pref-save').onclick = () => {
+    const text = $('#pref-text').value.trim();
+    if (!text) { $('#pref-text').focus(); toast('Bitte etwas eintragen.'); return; }
+    const neg = $('#pref-neg').checked;
+    if (p) Object.assign(p, { text, cat, neg });
+    else S.prefs.push({ id: uid(), text, cat, neg, created: dateStr() });
+    save(); closeSheet(); ui.filter = 'alle'; render(true); toast('Gespeichert');
+  };
+  if (p) $('#pref-del').onclick = () => {
+    if (!confirm('Diese Notiz löschen?')) return;
+    S.prefs = S.prefs.filter(x => x.id !== p.id); save(); closeSheet(); render(true); toast('Gelöscht');
+  };
+  setTimeout(() => $('#pref-text').focus(), 120);
+}
+
+/* ---------- Backup ---------- */
+async function doExport() {
+  S.settings.lastExport = dateStr(); save();
+  const json = JSON.stringify(S, null, 2);
+  const name = `fuer-dich-backup-${dateStr()}.json`;
+  const file = new File([json], name, { type: 'application/json' });
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Backup Für dich' }); render(true); return; }
+  } catch (e) { if (e && e.name === 'AbortError') { render(true); return; } }
+  const url = URL.createObjectURL(file);
+  const a = Object.assign(document.createElement('a'), { href: url, download: name });
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000);
+  toast('Backup heruntergeladen'); render(true);
+}
+async function doImport(file) {
+  try {
+    const data = JSON.parse(await file.text());
+    if (!data || data.app !== APP_ID || typeof data.version !== 'number') throw new Error('format');
+    const n = normalize(data);
+    if (!confirm(`Backup einspielen?\n\n${n.prefs.length} Notizen, ${n.tasks.history.length} erledigte Aufgaben.\nDeine aktuellen Daten werden ersetzt.`)) return;
+    S = n; save(); render(true); toast('Backup eingespielt');
+  } catch { toast('Das ist keine gültige Backup-Datei.'); }
+}
+
+/* ---------- Ereignisse ---------- */
+document.addEventListener('click', e => {
+  const tab = e.target.closest('[data-tab]');
+  if (tab) { ui.tab = tab.dataset.tab; render(); return; }
+  const el = e.target.closest('[data-act]'); if (!el) return;
+  const act = el.dataset.act, v = el.dataset.v;
+  switch (act) {
+    case 'done-task': {
+      const td = S.tasks.today; td.done = true;
+      if (!S.tasks.done.includes(td.id)) S.tasks.done.push(td.id);
+      S.tasks.history.push({ date: td.date, id: td.id, round: S.tasks.round });
+      save(); render(true); toast('Super – das wird sie spüren 💛'); break;
+    }
+    case 'undo-task': {
+      const td = S.tasks.today; td.done = false;
+      S.tasks.done = S.tasks.done.filter(i => i !== td.id);
+      const idx = S.tasks.history.map(h => h.date + h.id).lastIndexOf(td.date + td.id);
+      if (idx >= 0) S.tasks.history.splice(idx, 1);
+      save(); render(true); break;
+    }
+    case 'swap-task': S.tasks.today.id = drawTask(S.tasks.today.id); save(); render(true); break;
+    case 'toggle-history': ui.history = !ui.history; render(true); break;
+    case 'filter': ui.filter = v; render(true); break;
+    case 'add-pref': openPrefSheet(); break;
+    case 'edit-pref': openPrefSheet(el.dataset.id); break;
+    case 'close-sheet': closeSheet(); break;
+    case 'occ': ui.occ = v; ui.page = 0; ui.favs = false; render(true); break;
+    case 'dir': ui.dir = v; ui.page = 0; ui.favs = false; render(true); break;
+    case 'more-ideas': ui.page++; render(); break;
+    case 'toggle-favs': ui.favs = !ui.favs; render(true); break;
+    case 'fav': {
+      const id = el.dataset.id;
+      S.favs = S.favs.includes(id) ? S.favs.filter(f => f !== id) : [...S.favs, id];
+      save(); render(true); break;
+    }
+    case 'export': doExport(); break;
+    case 'import': $('#import-file').click(); break;
+    case 'reset-tasks':
+      if (confirm('Fortschritt der Aufgaben zurücksetzen? Notizen bleiben erhalten.')) {
+        S.tasks = defaults().tasks; save(); render(true); toast('Zurückgesetzt');
+      } break;
+    case 'reset-all':
+      if (confirm('Wirklich ALLE Daten löschen? Das kann nicht rückgängig gemacht werden.\n\nTipp: Erst ein Backup speichern.')) {
+        S = defaults(); save(); ui.filter = 'alle'; render(); toast('Alles gelöscht');
+      } break;
+  }
+});
+document.addEventListener('change', e => {
+  if (e.target.id === 'import-file' && e.target.files[0]) { doImport(e.target.files[0]); e.target.value = ''; }
+  if (e.target.id === 'set-bd') { S.settings.birthday = e.target.value; save(); toast('Gespeichert'); }
+});
+document.addEventListener('input', e => {
+  if (e.target.id === 'set-name') { S.settings.name = e.target.value.slice(0, 40); save(); }
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && !$('.sheet') && document.activeElement?.tagName !== 'INPUT') render(true);
+});
+
+/* ---------- Start ---------- */
+render();
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
