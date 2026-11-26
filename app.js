@@ -138,7 +138,7 @@ function viewVorlieben() {
     <button class="pill" aria-pressed="${f === 'alle'}" data-act="filter" data-v="alle">Alle (${S.prefs.length})</button>
     ${Object.entries(PREF_CATS).filter(([k]) => used.has(k)).map(([k, c]) => `<button class="pill" aria-pressed="${f === k}" data-act="filter" data-v="${k}">${c.icon} ${c.label}</button>`).join('')}</div>`;
   if (!list.length) {
-    h += `<div class="empty"><span class="e">📝</span>${S.prefs.length ? 'Nichts in dieser Kategorie.' : `Noch nichts notiert.<br>Wenn ${partner() ? esc(partner()) : 'sie'} etwas erwähnt, was ${partner() ? 'sie' : 'sie'} mag oder gern hätte – halte es hier kurz fest.`}</div>`;
+    h += `<div class="empty"><span class="e">📝</span>${S.prefs.length ? 'Nichts in dieser Kategorie.' : `Noch nichts notiert.<br>Wenn ${partner() ? esc(partner()) : 'dein Schatz'} etwas erwähnt oder sich etwas wünscht – halte es hier kurz fest.`}</div>`;
   } else {
     h += `<ul class="list">${list.map(p => {
       const c = PREF_CATS[p.cat];
@@ -208,9 +208,9 @@ function viewMehr() {
   const stale = !s.lastExport || dayNum(dateStr()) - dayNum(s.lastExport) > 30;
   return `
   <section class="card"><h2>Persönliches</h2>
-    <label class="label" for="set-name" style="margin-top:4px">Name deiner Partnerin (optional, nur auf diesem Gerät)</label>
+    <label class="label" for="set-name" style="margin-top:4px">Name deines Schatzes (optional, nur auf diesem Gerät)</label>
     <input type="text" id="set-name" value="${esc(s.name)}" maxlength="40" autocomplete="off" autocapitalize="words">
-    <label class="label" for="set-bd">Ihr Geburtstag (für den Countdown)</label>
+    <label class="label" for="set-bd">Geburtstag deines Schatzes (für den Countdown)</label>
     <input type="date" id="set-bd" value="${esc(s.birthday)}">
   </section>
   <section class="card"><h2>Backup</h2>
@@ -230,7 +230,7 @@ function viewMehr() {
 
 /* ---------- Rendering ---------- */
 const TITLES = {
-  heute: () => ['Heute für ' + (partner() || 'sie'), new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })],
+  heute: () => ['Heute für ' + (partner() || 'deinen Schatz'), new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })],
   vorlieben: () => ['Vorlieben', 'Kleine Hinweise, die du sonst vergessen würdest'],
   ideen: () => ['Geschenkideen', 'Passend zu Anlass und Richtung'],
   mehr: () => ['Mehr', 'Einstellungen & Backup'],
@@ -256,11 +256,11 @@ function openPrefSheet(id) {
   let cat = p ? p.cat : (ui.filter !== 'alle' ? ui.filter : 'sonstiges');
   $('#sheet-root').innerHTML = `<div class="backdrop" data-act="close-sheet"><div class="sheet" role="dialog" aria-modal="true" aria-label="Vorliebe notieren">
     <div class="grab"></div><h2>${p ? 'Notiz bearbeiten' : 'Neue Notiz'}</h2>
-    <label class="label" for="pref-text">Was hat sie erwähnt oder was magst du dir merken?</label>
+    <label class="label" for="pref-text">Was hat dein Schatz erwähnt oder was magst du dir merken?</label>
     <textarea id="pref-text" maxlength="1000" placeholder="z. B. liebt Pistazieneis, wünscht sich Wanderschuhe …">${p ? esc(p.text) : ''}</textarea>
     <span class="label">Kategorie</span>
     <div class="seg three" id="cat-seg">${Object.entries(PREF_CATS).map(([k, c]) => `<button type="button" data-cat="${k}" aria-pressed="${k === cat}"><span class="e">${c.icon}</span><span style="font-size:12px">${c.label}</span></button>`).join('')}</div>
-    <label class="check"><input type="checkbox" id="pref-neg" ${p && p.neg ? 'checked' : ''}> Lieber nicht (mag sie nicht / schon vorhanden)</label>
+    <label class="check"><input type="checkbox" id="pref-neg" ${p && p.neg ? 'checked' : ''}> Lieber nicht (mag dein Schatz nicht / schon vorhanden)</label>
     <div class="stack" style="margin-top:16px"><button class="btn" id="pref-save">Speichern</button>
     ${p ? '<button class="btn danger" id="pref-del">Löschen</button>' : ''}</div></div></div>`;
   const sheet = $('.sheet');
@@ -319,7 +319,7 @@ document.addEventListener('click', e => {
       const td = S.tasks.today; td.done = true;
       if (!S.tasks.done.includes(td.id)) S.tasks.done.push(td.id);
       S.tasks.history.push({ date: td.date, id: td.id, round: S.tasks.round });
-      save(); render(true); toast('Super – das wird sie spüren 💛'); break;
+      save(); render(true); toast('Super – das kommt an 💛'); break;
     }
     case 'undo-task': {
       const td = S.tasks.today; td.done = false;
