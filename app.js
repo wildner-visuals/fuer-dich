@@ -5,7 +5,7 @@ const STORE_KEY = 'fuer-dich:v1';
 const APP_ID = 'fuer-dich';
 const MAX_SWAPS = 2;          // so oft darf die Tagesaufgabe pro Tag gewechselt werden
 const GOAL = 100;             // eine Runde = 100 erledigte Aufgaben
-const NEWS_ID = '2026-11-tausch-limit'; // neue Kennung = Hinweisfenster erscheint erneut
+const NEWS_ID = '2026-11-gestaltung'; // neue Kennung = Hinweisfenster erscheint erneut
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -328,10 +328,8 @@ function showNews() {
   $('#sheet-root').innerHTML = `<div class="backdrop"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="news-title">
     <div class="grab"></div><h2 id="news-title">✨ Neu in „Für dich“</h2>
     <ul class="news">
-      <li><b>Nur noch ${MAX_SWAPS} Wechsel pro Tag.</b> Du hast also höchstens 3 Aufgaben zur Auswahl.</li>
-      <li><b>Es gibt kein Zurück.</b> Eine übersprungene Aufgabe ist für heute weg – wechsle also mit Bedacht.</li>
-      <li><b>Die dritte Aufgabe gilt.</b> Am nächsten Tag hast du wieder ${MAX_SWAPS} Wechsel.</li>
-      <li><b>${TASKS.length} Aufgaben statt 100.</b> Mehr Abwechslung; dein Ziel bleibt bei ${GOAL} erledigten.</li>
+      <li><b>Neues Aussehen.</b> Abendrot mit Lichterkette, Aufgaben wie auf Briefpapier.</li>
+      <li><b>Alles beim Alten.</b> Deine Einträge und Einstellungen bleiben, wie sie sind.</li>
     </ul>
     <button class="btn" data-act="close-news">Verstanden</button></div></div>`;
 }
