@@ -123,4 +123,12 @@ input:focus, textarea:focus, select:focus { outline: none; border-color: var(--a
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
 .empty { text-align: center; color: var(--muted); padding: 40px 10px; }
 .empty .e { font-size: 44px; display: block; margin-bottom: 8px; }
+.btn:disabled { opacity: .5; cursor: default; transform: none; filter: none; }
+.swaps { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 12px; font-size: 15px; }
+.swaps .dots { display: flex; gap: 6px; }
+.swaps i { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--accent); }
+.swaps i.used { background: var(--accent); }
+.swap-hint { text-align: center; margin: 4px 8px 0; }
+.news { padding-left: 20px; margin: 12px 0 18px; }
+.news li { margin-bottom: 10px; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

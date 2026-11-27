@@ -3,6 +3,9 @@
 
 const STORE_KEY = 'fuer-dich:v1';
 const APP_ID = 'fuer-dich';
+const MAX_SWAPS = 2;          // so oft darf die Tagesaufgabe pro Tag gewechselt werden
+const GOAL = 100;             // eine Runde = 100 erledigte Aufgaben
+const NEWS_ID = '2026-11-tausch-limit'; // neue Kennung = Hinweisfenster erscheint erneut
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -19,7 +22,7 @@ let memoryOnly = null;
 function defaults() {
   return {
     app: APP_ID, version: 1,
-    settings: { name: '', birthday: '', lastExport: '' },
+    settings: { name: '', birthday: '', lastExport: '', seenNews: '' },
     tasks: { round: 1, done: [], today: null, history: [] },
     prefs: [], favs: [],
   };
@@ -31,12 +34,17 @@ function normalize(raw) {
   d.settings.name = typeof s.name === 'string' ? s.name.slice(0, 40) : '';
   d.settings.birthday = /^\d{4}-\d{2}-\d{2}$/.test(s.birthday || '') ? s.birthday : '';
   d.settings.lastExport = typeof s.lastExport === 'string' ? s.lastExport : '';
+  d.settings.seenNews = typeof s.seenNews === 'string' ? s.seenNews : '';
   const t = r.tasks || {};
   const validId = id => Number.isInteger(id) && id >= 1 && id <= TASKS.length;
   d.tasks.round = Number.isInteger(t.round) && t.round > 0 ? t.round : 1;
   d.tasks.done = Array.isArray(t.done) ? [...new Set(t.done.filter(validId))] : [];
   if (t.today && validId(t.today.id) && /^\d{4}-\d{2}-\d{2}$/.test(t.today.date || ''))
-    d.tasks.today = { date: t.today.date, id: t.today.id, done: !!t.today.done };
+    d.tasks.today = {
+      date: t.today.date, id: t.today.id, done: !!t.today.done,
+      swaps: Number.isInteger(t.today.swaps) ? Math.min(Math.max(t.today.swaps, 0), MAX_SWAPS) : 0,
+      skipped: Array.isArray(t.today.skipped) ? t.today.skipped.filter(validId) : [],
+    };
   d.tasks.history = Array.isArray(t.history)
     ? t.history.filter(h => h && validId(h.id) && /^\d{4}-\d{2}-\d{2}$/.test(h.date || '')).map(h => ({ date: h.date, id: h.id, round: h.round || 1 })) : [];
   d.prefs = Array.isArray(r.prefs)
@@ -60,20 +68,43 @@ function save() {
 
 /* ---------- Tagesaufgabe ---------- */
 function unusedIds() { return TASKS.filter(t => !S.tasks.done.includes(t.id)).map(t => t.id); }
-function drawTask(excludeId) {
+function drawTask(exclude = []) {
   let pool = unusedIds();
-  if (!pool.length) { S.tasks.round++; S.tasks.done = []; pool = TASKS.map(t => t.id); }
-  const alt = pool.filter(id => id !== excludeId);
+  if (!pool.length) { S.tasks.done = []; pool = TASKS.map(t => t.id); }
+  const alt = pool.filter(id => !exclude.includes(id));
   return pick(alt.length ? alt : pool);
 }
 function ensureToday() {
   const today = dateStr();
   if (!S.tasks.today || S.tasks.today.date !== today) {
-    S.tasks.today = { date: today, id: drawTask(), done: false };
+    S.tasks.today = { date: today, id: drawTask(), done: false, swaps: 0, skipped: [] };
     save();
   }
 }
 const taskById = id => TASKS.find(t => t.id === id);
+function swapTask() {
+  // Tag inzwischen gewechselt: erst die neue Tagesaufgabe zeigen, nichts verbrauchen.
+  if (S.tasks.today?.date !== dateStr()) { ensureToday(); return; }
+  const td = S.tasks.today;
+  if (td.done || td.swaps >= MAX_SWAPS) return;
+  td.skipped.push(td.id);
+  td.id = drawTask(td.skipped);
+  td.swaps++;
+  save();
+}
+// Das heute verbrauchte Kontingent bleibt auch nach Zurücksetzen oder Backup-Import erhalten.
+function keepTodaysSwaps(next, prev) {
+  const a = next.tasks.today, b = prev.tasks.today;
+  if (!b || b.date !== dateStr()) return;
+  if (!a || a.date !== b.date) { next.tasks.today = { ...b, done: false }; return; }
+  a.swaps = Math.max(a.swaps, b.swaps);
+  a.skipped = [...new Set([...a.skipped, ...b.skipped])];
+}
+// Fortschritt zum Ziel: 1–100, danach beginnt die nächste Runde.
+function goalProgress() {
+  const total = S.tasks.history.length;
+  return { count: total ? (total - 1) % GOAL + 1 : 0, round: Math.max(1, Math.ceil(total / GOAL)) };
+}
 function streak() {
   const days = new Set(S.tasks.history.map(h => h.date));
   let n = 0, d = dayNum(dateStr());
@@ -105,7 +136,8 @@ const inDays = n => n === 0 ? 'heute' : n === 1 ? 'morgen' : `in ${n} Tagen`;
 function viewHeute() {
   ensureToday();
   const td = S.tasks.today, task = taskById(td.id), g = TASK_GROUPS[task.g];
-  const doneCount = S.tasks.done.length;
+  const goal = goalProgress();
+  const left = MAX_SWAPS - td.swaps;
   const recent = [...S.tasks.history].reverse().slice(0, 15);
   let h = `<section class="card task ${td.done ? 'done' : ''}">
     <span class="chip">${g.icon} ${g.label}</span>
@@ -116,13 +148,19 @@ function viewHeute() {
   h += td.done
     ? `<button class="btn ghost" data-act="undo-task">Doch noch nicht erledigt</button>`
     : `<div class="stack"><button class="btn" data-act="done-task">✓ Erledigt</button>
-       <button class="btn secondary" data-act="swap-task">Andere Aufgabe</button></div>`;
+       <button class="btn secondary" data-act="swap-task" ${left ? '' : 'disabled'}>${left ? 'Andere Aufgabe' : 'Kein Wechsel mehr heute'}</button></div>
+       <div class="swaps" role="status">
+         <span class="dots" aria-hidden="true">${Array.from({ length: MAX_SWAPS }, (_, i) => `<i class="${i < td.swaps ? 'used' : ''}"></i>`).join('')}</span>
+         <span><b>${td.swaps} von ${MAX_SWAPS}</b> Wechseln verbraucht</span>
+       </div>
+       <p class="hint swap-hint">${left === MAX_SWAPS ? 'Zurück geht nicht – jede übersprungene Aufgabe ist für heute weg.'
+         : left ? 'Noch ein Wechsel. Die Aufgabe danach gilt für heute.' : 'Diese Aufgabe ist deine für heute. Morgen gibt es wieder 2 Wechsel.'}</p>`;
   h += `<div class="stats" style="margin-top:18px">
     <div class="stat"><b>${streak()}</b><span>Tage in Folge</span></div>
-    <div class="stat"><b>${doneCount}/${TASKS.length}</b><span>Runde ${S.tasks.round}</span></div>
+    <div class="stat"><b>${goal.count}/${GOAL}</b><span>Runde ${goal.round}</span></div>
     <div class="stat"><b>${S.tasks.history.length}</b><span>insgesamt</span></div></div>
-    <progress max="${TASKS.length}" value="${doneCount}" aria-label="Fortschritt der Runde"></progress>
-    <p class="hint">Jede Aufgabe kommt erst wieder, wenn alle ${TASKS.length} einmal dran waren. Wenn du „Andere Aufgabe“ wählst, bleibt die übersprungene im Topf.</p>`;
+    <progress max="${GOAL}" value="${goal.count}" aria-label="Fortschritt zum Ziel"></progress>
+    <p class="hint">Dein Ziel: ${GOAL} erledigte Aufgaben. Sie kommen zufällig aus ${TASKS.length} Möglichkeiten; erledigte erst wieder, wenn alle dran waren.</p>`;
   if (recent.length) {
     h += `<button class="btn ghost small" style="margin-top:8px" data-act="toggle-history">${ui.history ? 'Verlauf ausblenden' : 'Verlauf anzeigen'}</button>`;
     if (ui.history) h += `<ul class="list" style="margin-top:12px">${recent.map(r => `<li class="item"><div class="meta"><span>${fmtDate(r.date)}</span><span>${TASK_GROUPS[taskById(r.id).g].icon}</span></div><p>${esc(taskById(r.id).t)}</p></li>`).join('')}</ul>`;
@@ -225,7 +263,7 @@ function viewMehr() {
   <section class="card"><h2>Zurücksetzen</h2>
     <div class="stack"><button class="btn danger" data-act="reset-tasks">Aufgaben-Fortschritt zurücksetzen</button>
     <button class="btn danger" data-act="reset-all">Alle Daten löschen</button></div></section>
-  <p class="hint" style="text-align:center">Für dich · Version 1.0${memoryOnly ? '<br><b>Achtung: Speichern im Browser ist blockiert.</b>' : ''}</p>`;
+  <p class="hint" style="text-align:center">Für dich · Version 1.1${memoryOnly ? '<br><b>Achtung: Speichern im Browser ist blockiert.</b>' : ''}</p>`;
 }
 
 /* ---------- Rendering ---------- */
@@ -284,6 +322,20 @@ function openPrefSheet(id) {
   setTimeout(() => $('#pref-text').focus(), 120);
 }
 
+/* ---------- Neuigkeiten ---------- */
+function showNews() {
+  if (S.settings.seenNews === NEWS_ID) return;
+  $('#sheet-root').innerHTML = `<div class="backdrop"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="news-title">
+    <div class="grab"></div><h2 id="news-title">✨ Neu in „Für dich“</h2>
+    <ul class="news">
+      <li><b>Nur noch ${MAX_SWAPS} Wechsel pro Tag.</b> Du hast also höchstens 3 Aufgaben zur Auswahl.</li>
+      <li><b>Es gibt kein Zurück.</b> Eine übersprungene Aufgabe ist für heute weg – wechsle also mit Bedacht.</li>
+      <li><b>Die dritte Aufgabe gilt.</b> Am nächsten Tag hast du wieder ${MAX_SWAPS} Wechsel.</li>
+      <li><b>${TASKS.length} Aufgaben statt 100.</b> Mehr Abwechslung; dein Ziel bleibt bei ${GOAL} erledigten.</li>
+    </ul>
+    <button class="btn" data-act="close-news">Verstanden</button></div></div>`;
+}
+
 /* ---------- Backup ---------- */
 async function doExport() {
   S.settings.lastExport = dateStr(); save();
@@ -304,6 +356,7 @@ async function doImport(file) {
     if (!data || data.app !== APP_ID || typeof data.version !== 'number') throw new Error('format');
     const n = normalize(data);
     if (!confirm(`Backup einspielen?\n\n${n.prefs.length} Notizen, ${n.tasks.history.length} erledigte Aufgaben.\nDeine aktuellen Daten werden ersetzt.`)) return;
+    keepTodaysSwaps(n, S); n.settings.seenNews = S.settings.seenNews;
     S = n; save(); render(true); toast('Backup eingespielt');
   } catch { toast('Das ist keine gültige Backup-Datei.'); }
 }
@@ -318,7 +371,7 @@ document.addEventListener('click', e => {
     case 'done-task': {
       const td = S.tasks.today; td.done = true;
       if (!S.tasks.done.includes(td.id)) S.tasks.done.push(td.id);
-      S.tasks.history.push({ date: td.date, id: td.id, round: S.tasks.round });
+      S.tasks.history.push({ date: td.date, id: td.id, round: Math.floor(S.tasks.history.length / GOAL) + 1 });
       save(); render(true); toast('Super – das kommt an 💛'); break;
     }
     case 'undo-task': {
@@ -328,7 +381,8 @@ document.addEventListener('click', e => {
       if (idx >= 0) S.tasks.history.splice(idx, 1);
       save(); render(true); break;
     }
-    case 'swap-task': S.tasks.today.id = drawTask(S.tasks.today.id); save(); render(true); break;
+    case 'swap-task': swapTask(); render(true); break;
+    case 'close-news': S.settings.seenNews = NEWS_ID; save(); closeSheet(); break;
     case 'toggle-history': ui.history = !ui.history; render(true); break;
     case 'filter': ui.filter = v; render(true); break;
     case 'add-pref': openPrefSheet(); break;
@@ -347,11 +401,13 @@ document.addEventListener('click', e => {
     case 'import': $('#import-file').click(); break;
     case 'reset-tasks':
       if (confirm('Fortschritt der Aufgaben zurücksetzen? Notizen bleiben erhalten.')) {
-        S.tasks = defaults().tasks; save(); render(true); toast('Zurückgesetzt');
+        const prev = { tasks: S.tasks };
+        S.tasks = defaults().tasks; keepTodaysSwaps(S, prev); save(); render(true); toast('Zurückgesetzt');
       } break;
     case 'reset-all':
       if (confirm('Wirklich ALLE Daten löschen? Das kann nicht rückgängig gemacht werden.\n\nTipp: Erst ein Backup speichern.')) {
-        S = defaults(); save(); ui.filter = 'alle'; render(); toast('Alles gelöscht');
+        const seen = S.settings.seenNews;
+        S = defaults(); S.settings.seenNews = seen; save(); ui.filter = 'alle'; render(); toast('Alles gelöscht');
       } break;
   }
 });
@@ -369,6 +425,7 @@ document.addEventListener('visibilitychange', () => {
 
 /* ---------- Start ---------- */
 render();
+showNews();
 // Automatische Aktualisierung: beim Öffnen nach einer neuen Version suchen; wird sie übernommen, einmal neu laden.
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   const hadController = !!navigator.serviceWorker.controller;
