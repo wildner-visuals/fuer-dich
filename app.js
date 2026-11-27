@@ -5,7 +5,7 @@ const STORE_KEY = 'fuer-dich:v1';
 const APP_ID = 'fuer-dich';
 const MAX_SWAPS = 2;          // so oft darf die Tagesaufgabe pro Tag gewechselt werden
 const GOAL = 100;             // eine Runde = 100 erledigte Aufgaben
-const NEWS_ID = '2026-11-28-farbprofil'; // neue Kennung = Hinweisfenster erscheint erneut
+const NEWS_ID = '2026-11-28-icon'; // neue Kennung = Hinweisfenster erscheint erneut
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -328,6 +328,7 @@ function showNews() {
   $('#sheet-root').innerHTML = `<div class="backdrop"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="news-title">
     <div class="grab"></div><h2 id="news-title">✨ Neu in „Für dich“</h2>
     <ul class="news">
+      <li><b>App-Icon neu gerendert.</b> Gleiche Farben und Motive wie das Titelbild.</li>
       <li><b>Farbprofil neu kalibriert.</b> Nachtblau, Petrol und Bernstein ersetzen das Rosa, im Hell- und Dunkelmodus.</li>
       <li><b>Herz-Overlay entfernt.</b> Hintergrundmuster raus, im Titelbild bleibt ein einziges Herz zwischen Sternen.</li>
       <li><b>Datenebene unangetastet.</b> Einträge und Einstellungen bleiben lokal gespeichert wie bisher.</li>
