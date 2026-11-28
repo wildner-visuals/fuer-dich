@@ -1,5 +1,5 @@
 'use strict';
-/* Für dich – lokale PWA. Alle Daten bleiben im Browser (localStorage), nichts wird gesendet. */
+/* Für dich – lokale PWA. Alle Daten bleiben im Browser (localStorage). Nur der Tagesstatus „erledigt ja/nein“ wird für die Erinnerung an den Server gesendet, wenn Push aktiv ist. */
 
 const STORE_KEY = 'fuer-dich:v1';
 const APP_ID = 'fuer-dich';
@@ -252,7 +252,7 @@ function viewMehr() {
     <input type="date" id="set-bd" value="${esc(s.birthday)}">
   </section>
   <section class="card"><h2>Backup</h2>
-    <p class="hint">Alle Daten liegen nur in diesem Browser. Sichere sie regelmäßig – besonders vor einem Gerätewechsel.</p>
+    <p class="hint">Alle Daten liegen nur in diesem Browser. Sichere sie regelmäßig – besonders vor einem Gerätewechsel. Nur wenn du „Erinnerungen aufs Handy“ aktivierst, merkt sich der Server pro Gerät, ob die Tagesaufgabe heute erledigt ist (ja oder nein). Aufgaben, Notizen und Vorlieben gehen nie an den Server.</p>
     <p class="hint">${s.lastExport ? `Letztes Backup: ${fmtDate(s.lastExport)}` : 'Noch kein Backup erstellt.'}${stale ? ' <b style="color:var(--accent)">⚠︎ Zeit für ein neues.</b>' : ''}</p>
     <div class="stack"><button class="btn" data-act="export">Backup speichern / teilen</button>
     <button class="btn secondary" data-act="import">Backup einspielen</button></div>
@@ -373,14 +373,14 @@ document.addEventListener('click', e => {
       const td = S.tasks.today; td.done = true;
       if (!S.tasks.done.includes(td.id)) S.tasks.done.push(td.id);
       S.tasks.history.push({ date: td.date, id: td.id, round: Math.floor(S.tasks.history.length / GOAL) + 1 });
-      save(); render(true); toast('Super – das kommt an 💛'); break;
+      save(); window.pushStatusMelden?.(true, td.date); render(true); toast('Super – das kommt an 💛'); break;
     }
     case 'undo-task': {
       const td = S.tasks.today; td.done = false;
       S.tasks.done = S.tasks.done.filter(i => i !== td.id);
       const idx = S.tasks.history.map(h => h.date + h.id).lastIndexOf(td.date + td.id);
       if (idx >= 0) S.tasks.history.splice(idx, 1);
-      save(); render(true); break;
+      save(); window.pushStatusMelden?.(false, td.date); render(true); break;
     }
     case 'swap-task': swapTask(); render(true); break;
     case 'close-news': S.settings.seenNews = NEWS_ID; save(); closeSheet(); break;
