@@ -332,6 +332,7 @@ function showNews() {
       <li><b>Erinnerungen aufs Handy:</b> Unten links kannst du Push-Benachrichtigungen aktivieren. Die Anmeldung wird beim Server gespeichert und beim Öffnen geprüft.</li>
       <li><b>Support oben rechts:</b> Für Wünsche, Fehler und Fragen bitte den Support-Knopf nutzen. Das ist der direkte Weg zu Julius.</li>
       <li><b>Anmeldung neu:</b> Alle Geräte melden sich einmal neu an, damit der Schlüssel überall stimmt.</li>
+      <li><b>Liebe Grüße,</b> euer Julius.</li>
     </ul>
     <button class="btn" data-act="close-news">Verstanden</button></div></div>`;
 }
