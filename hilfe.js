@@ -132,8 +132,8 @@
     text.focus();
   }
 
-  /* Umfrage: alle 3 Tage einmal, nach dem ersten Öffnen. Landet im Support-Speicher mit Präfix [Umfrage]. */
-  const UMFRAGE_TAGE = 3;
+  /* Umfrage: alle 7 Tage einmal, nach dem ersten Öffnen. Landet im Support-Speicher mit Präfix [Umfrage]. */
+  const UMFRAGE_TAGE = 7;
   const UMFRAGE_KEY = 'umfrage.' + APP;
   function umfrageFaellig() {
     const now = Date.now();
