@@ -5,7 +5,7 @@ const STORE_KEY = 'fuer-dich:v1';
 const APP_ID = 'fuer-dich';
 const MAX_SWAPS = 2;          // so oft darf die Tagesaufgabe pro Tag gewechselt werden
 const GOAL = 100;             // eine Runde = 100 erledigte Aufgaben
-const NEWS_ID = '2026-11-28-push-neustart'; // neue Kennung = Hinweisfenster erscheint erneut
+const NEWS_ID = '2026-12-09-laengste-serie'; // neue Kennung = Hinweisfenster erscheint erneut
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -105,6 +105,17 @@ function goalProgress() {
   const total = S.tasks.history.length;
   return { count: total ? (total - 1) % GOAL + 1 : 0, round: Math.max(1, Math.ceil(total / GOAL)) };
 }
+// Längste Serie aller Zeiten (Tage mit mindestens einer erledigten Aufgabe, ohne Lücke)
+function laengsteSerie() {
+  const tage = [...new Set(S.tasks.history.map(h => dayNum(h.date)))].sort((a, b) => a - b);
+  let best = 0, cur = 0, prev = null;
+  for (const t of tage) {
+    cur = prev !== null && t === prev + 1 ? cur + 1 : 1;
+    best = Math.max(best, cur);
+    prev = t;
+  }
+  return best;
+}
 function streak() {
   const days = new Set(S.tasks.history.map(h => h.date));
   let n = 0, d = dayNum(dateStr());
@@ -157,6 +168,7 @@ function viewHeute() {
          : left ? 'Noch ein Wechsel. Die Aufgabe danach gilt für heute.' : 'Diese Aufgabe ist deine für heute. Morgen gibt es wieder 2 Wechsel.'}</p>`;
   h += `<div class="stats" style="margin-top:18px">
     <div class="stat"><b>${streak()}</b><span>Tage in Folge</span></div>
+    <div class="stat"><b>${laengsteSerie()}</b><span>längste Serie</span></div>
     <div class="stat"><b>${goal.count}/${GOAL}</b><span>Runde ${goal.round}</span></div>
     <div class="stat"><b>${S.tasks.history.length}</b><span>insgesamt</span></div></div>
     <progress max="${GOAL}" value="${goal.count}" aria-label="Fortschritt zum Ziel"></progress>
@@ -328,10 +340,7 @@ function showNews() {
   $('#sheet-root').innerHTML = `<div class="backdrop"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="news-title">
     <div class="grab"></div><h2 id="news-title">✨ Neu in „Für dich“</h2>
     <ul class="news">
-      <li><b>16-Uhr-Erinnerung vorbereitet:</b> Pro Gerät merkt sich der Server nur „heute erledigt ja/nein“. Aufgaben und Notizen bleiben im Browser.</li>
-      <li><b>Erinnerungen aufs Handy:</b> Unten links kannst du Push-Benachrichtigungen aktivieren. Die Anmeldung wird beim Server gespeichert und beim Öffnen geprüft.</li>
-      <li><b>Support oben rechts:</b> Für Wünsche, Fehler und Fragen bitte den Support-Knopf nutzen. Das ist der direkte Weg zu Julius.</li>
-      <li><b>Anmeldung neu:</b> Alle Geräte melden sich einmal neu an, damit der Schlüssel überall stimmt.</li>
+      <li><b>Längste Serie:</b> Unter „Heute“ steht neben „Tage in Folge“ jetzt auch die längste Serie aller Zeiten.</li>
     </ul>
     <button class="btn" data-act="close-news">Verstanden</button></div></div>`;
 }
