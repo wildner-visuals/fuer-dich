@@ -5,7 +5,7 @@ const STORE_KEY = 'fuer-dich:v1';
 const APP_ID = 'fuer-dich';
 const MAX_SWAPS = 2;          // so oft darf die Tagesaufgabe pro Tag gewechselt werden
 const GOAL = 100;             // eine Runde = 100 erledigte Aufgaben
-const NEWS_ID = '2026-12-09-laengste-serie'; // neue Kennung = Hinweisfenster erscheint erneut
+const NEWS_ID = '2026-12-09-bewegung'; // neue Kennung = Hinweisfenster erscheint erneut
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -126,7 +126,8 @@ function streak() {
 }
 
 /* ---------- UI-Zustand ---------- */
-const ui = { tab: 'heute', filter: 'alle', occ: null, dir: 'wohlfuehlen', page: 0, favs: false, history: false };
+const ui = { tab: 'heute', filter: 'alle', occ: null, dir: 'wohlfuehlen', page: 0, favs: false, history: false, fx: null, popFav: null };
+const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const partner = () => S.settings.name.trim();
 
 function daysUntil(month, day) {
@@ -171,7 +172,7 @@ function viewHeute() {
     <div class="stat"><b>${laengsteSerie()}</b><span>längste Serie</span></div>
     <div class="stat"><b>${goal.count}/${GOAL}</b><span>Runde ${goal.round}</span></div>
     <div class="stat"><b>${S.tasks.history.length}</b><span>insgesamt</span></div></div>
-    <progress max="${GOAL}" value="${goal.count}" aria-label="Fortschritt zum Ziel"></progress>
+    <div class="bar" role="progressbar" aria-label="Fortschritt zum Ziel" aria-valuemin="0" aria-valuemax="${GOAL}" aria-valuenow="${goal.count}"><span style="width:${Math.round(goal.count / GOAL * 100)}%"></span></div>
     <p class="hint">Dein Ziel: ${GOAL} erledigte Aufgaben. Sie kommen zufällig aus ${TASKS.length} Möglichkeiten; erledigte erst wieder, wenn alle dran waren.</p>`;
   if (recent.length) {
     h += `<button class="btn ghost small" style="margin-top:8px" data-act="toggle-history">${ui.history ? 'Verlauf ausblenden' : 'Verlauf anzeigen'}</button>`;
@@ -289,21 +290,62 @@ function render(keepScroll) {
   const y = window.scrollY;
   const [t, sub] = TITLES[ui.tab]();
   $('#title').textContent = t; $('#subtitle').textContent = sub;
-  $('#view').innerHTML = { heute: viewHeute, vorlieben: viewVorlieben, ideen: viewIdeen, mehr: viewMehr }[ui.tab]();
+  const view = $('#view');
+  view.innerHTML = { heute: viewHeute, vorlieben: viewVorlieben, ideen: viewIdeen, mehr: viewMehr }[ui.tab]();
   document.querySelectorAll('.tabbar button').forEach(b => b.setAttribute('aria-current', b.dataset.tab === ui.tab ? 'page' : 'false'));
   window.scrollTo(0, keepScroll ? y : 0);
+  // Neue Ansicht: Inhalte gestaffelt einblenden. Bei Aktualisierungen derselben Ansicht bleibt alles ruhig.
+  view.classList.remove('enter');
+  if (!keepScroll) {
+    [...view.children].forEach((c, i) => c.style.setProperty('--i', i));
+    view.querySelectorAll('.list > li, .stats > .stat').forEach((c, i) => c.style.setProperty('--i', i + 1));
+    void view.offsetWidth; view.classList.add('enter');
+  }
+  if (ui.fx === 'done') { celebrate(); }
+  if (ui.popFav) { view.querySelector(`.heart[data-id="${ui.popFav}"]`)?.classList.add('pop'); }
+  ui.fx = null; ui.popFav = null;
+}
+// Kleine Erfolgsanimation beim Abhaken: Karte federt, Punkte fliegen auseinander.
+function celebrate() {
+  const card = $('.task'); if (!card) return;
+  card.classList.add('celebrate');
+  document.querySelectorAll('.stats .stat').forEach(s => s.classList.add('bump'));
+  if (calm()) return;
+  const b = document.createElement('div'); b.className = 'burst'; b.setAttribute('aria-hidden', 'true');
+  for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * Math.PI * 2, r = 70 + Math.random() * 60;
+    const dot = document.createElement('i');
+    dot.style.setProperty('--x', Math.cos(a) * r + 'px'); dot.style.setProperty('--y', Math.sin(a) * r + 'px');
+    b.append(dot);
+  }
+  card.append(b); setTimeout(() => b.remove(), 900);
 }
 
 /* ---------- Toast & Sheet ---------- */
 let toastTimer;
-function toast(msg) {
-  const el = $('#toast'); el.textContent = msg; el.classList.add('show');
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 2400);
+function toast(msg, actLabel, actFn) {
+  const el = $('#toast'); el.textContent = msg;
+  el.classList.toggle('has-action', !!actFn);
+  if (actFn) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 't-act'; b.textContent = actLabel;
+    b.onclick = () => { el.classList.remove('show', 'has-action'); clearTimeout(toastTimer); actFn(); };
+    el.append(b);
+  }
+  el.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show', 'has-action'), actFn ? 5000 : 2400);
 }
-function closeSheet() { $('#sheet-root').innerHTML = ''; }
+let lastFocus = null;
+function closeSheet() {
+  const bd = $('#sheet-root .backdrop:not(.closing)'); if (!bd) return;
+  if (calm()) bd.remove();
+  else { bd.classList.add('closing'); setTimeout(() => bd.remove(), 180); }
+  if (lastFocus && document.contains(lastFocus)) lastFocus.focus({ preventScroll: true });
+  lastFocus = null;
+}
 function openPrefSheet(id) {
   const p = id ? S.prefs.find(x => x.id === id) : null;
   let cat = p ? p.cat : (ui.filter !== 'alle' ? ui.filter : 'sonstiges');
+  lastFocus = document.activeElement;
   $('#sheet-root').innerHTML = `<div class="backdrop" data-act="close-sheet"><div class="sheet" role="dialog" aria-modal="true" aria-label="Vorliebe notieren">
     <div class="grab"></div><h2>${p ? 'Notiz bearbeiten' : 'Neue Notiz'}</h2>
     <label class="label" for="pref-text">Was hat dein Schatz erwähnt oder was magst du dir merken?</label>
@@ -312,7 +354,8 @@ function openPrefSheet(id) {
     <div class="seg three" id="cat-seg">${Object.entries(PREF_CATS).map(([k, c]) => `<button type="button" data-cat="${k}" aria-pressed="${k === cat}"><span class="e">${c.icon}</span><span style="font-size:12px">${c.label}</span></button>`).join('')}</div>
     <label class="check"><input type="checkbox" id="pref-neg" ${p && p.neg ? 'checked' : ''}> Lieber nicht (mag dein Schatz nicht / schon vorhanden)</label>
     <div class="stack" style="margin-top:16px"><button class="btn" id="pref-save">Speichern</button>
-    ${p ? '<button class="btn danger" id="pref-del">Löschen</button>' : ''}</div></div></div>`;
+    ${p ? '<button class="btn danger" id="pref-del">Löschen</button>' : ''}</div>
+    <p class="kbd-hint">⌘/Strg + Enter speichert · Esc schließt</p></div></div>`;
   const sheet = $('.sheet');
   sheet.addEventListener('click', e => e.stopPropagation());
   $('#cat-seg').addEventListener('click', e => {
@@ -329,8 +372,11 @@ function openPrefSheet(id) {
   };
   if (p) $('#pref-del').onclick = () => {
     if (!confirm('Diese Notiz löschen?')) return;
-    S.prefs = S.prefs.filter(x => x.id !== p.id); save(); closeSheet(); render(true); toast('Gelöscht');
+    const idx = S.prefs.indexOf(p);
+    S.prefs = S.prefs.filter(x => x.id !== p.id); save(); closeSheet(); render(true);
+    toast('Notiz gelöscht', 'Rückgängig', () => { S.prefs.splice(Math.min(idx, S.prefs.length), 0, p); save(); render(true); toast('Wiederhergestellt'); });
   };
+  $('#pref-text').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); $('#pref-save').click(); } });
   setTimeout(() => $('#pref-text').focus(), 120);
 }
 
@@ -340,7 +386,9 @@ function showNews() {
   $('#sheet-root').innerHTML = `<div class="backdrop"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="news-title">
     <div class="grab"></div><h2 id="news-title">✨ Neu in „Für dich“</h2>
     <ul class="news">
-      <li><b>Längste Serie:</b> Unter „Heute“ steht neben „Tage in Folge“ jetzt auch die längste Serie aller Zeiten.</li>
+      <li><b>Mehr Bewegung:</b> Reiter blenden weich ein, Karten und Listen erscheinen gestaffelt, Knöpfe geben beim Tippen nach.</li>
+      <li><b>Erfolgsmoment:</b> Beim Abhaken federt die Karte und ein kleiner Funkenregen erscheint. Mit „Rückgängig“ im Hinweis nimmst du es sofort zurück.</li>
+      <li><b>Sicherer:</b> Gelöschte Notizen lassen sich einige Sekunden lang wiederherstellen; der Fortschrittsbalken zeigt das Ziel jetzt farbig.</li>
     </ul>
     <button class="btn" data-act="close-news">Verstanden</button></div></div>`;
 }
@@ -370,6 +418,15 @@ async function doImport(file) {
   } catch { toast('Das ist keine gültige Backup-Datei.'); }
 }
 
+function undoTask() {
+  const td = S.tasks.today; if (!td || !td.done) return;
+  td.done = false;
+  S.tasks.done = S.tasks.done.filter(i => i !== td.id);
+  const idx = S.tasks.history.map(h => h.date + h.id).lastIndexOf(td.date + td.id);
+  if (idx >= 0) S.tasks.history.splice(idx, 1);
+  save(); window.pushStatusMelden?.(false, td.date); render(true);
+}
+
 /* ---------- Ereignisse ---------- */
 document.addEventListener('click', e => {
   const tab = e.target.closest('[data-tab]');
@@ -381,15 +438,10 @@ document.addEventListener('click', e => {
       const td = S.tasks.today; td.done = true;
       if (!S.tasks.done.includes(td.id)) S.tasks.done.push(td.id);
       S.tasks.history.push({ date: td.date, id: td.id, round: Math.floor(S.tasks.history.length / GOAL) + 1 });
-      save(); window.pushStatusMelden?.(true, td.date); render(true); toast('Super – das kommt an 💛'); break;
+      save(); window.pushStatusMelden?.(true, td.date); ui.fx = 'done'; render(true);
+      toast('Super – das kommt an 💛', 'Rückgängig', undoTask); break;
     }
-    case 'undo-task': {
-      const td = S.tasks.today; td.done = false;
-      S.tasks.done = S.tasks.done.filter(i => i !== td.id);
-      const idx = S.tasks.history.map(h => h.date + h.id).lastIndexOf(td.date + td.id);
-      if (idx >= 0) S.tasks.history.splice(idx, 1);
-      save(); window.pushStatusMelden?.(false, td.date); render(true); break;
-    }
+    case 'undo-task': undoTask(); break;
     case 'swap-task': swapTask(); render(true); break;
     case 'close-news': S.settings.seenNews = NEWS_ID; save(); closeSheet(); break;
     case 'toggle-history': ui.history = !ui.history; render(true); break;
@@ -403,8 +455,10 @@ document.addEventListener('click', e => {
     case 'toggle-favs': ui.favs = !ui.favs; render(true); break;
     case 'fav': {
       const id = el.dataset.id;
-      S.favs = S.favs.includes(id) ? S.favs.filter(f => f !== id) : [...S.favs, id];
-      save(); render(true); break;
+      const added = !S.favs.includes(id);
+      S.favs = added ? [...S.favs, id] : S.favs.filter(f => f !== id);
+      if (added) ui.popFav = id;
+      save(); render(true); if (added) toast('Gemerkt ♥'); break;
     }
     case 'export': doExport(); break;
     case 'import': $('#import-file').click(); break;
@@ -427,6 +481,7 @@ document.addEventListener('change', e => {
 document.addEventListener('input', e => {
   if (e.target.id === 'set-name') { S.settings.name = e.target.value.slice(0, 40); save(); }
 });
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'set-name') { e.target.blur(); toast('Gespeichert'); } });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && !$('.sheet') && document.activeElement?.tagName !== 'INPUT') render(true);

@@ -160,3 +160,39 @@ input:focus, textarea:focus, select:focus { outline: none; border-color: var(--a
 /* Feinschliff: sichtbarer Fokus für Tastatur, ruhige Bewegung bei reduzierter Bewegung */
 :focus-visible{outline:2px solid var(--accent,#3b82f6);outline-offset:2px}
 @media (prefers-reduced-motion: reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+
+/* ---------- Bewegung & Bedienung (9. Dezember 2026) ---------- */
+main{padding-bottom:calc(var(--tab-h) + env(safe-area-inset-bottom) + 84px)}
+.btn,.pill,.seg button,.heart,.icon-btn,.tabbar button,.fab,.stat{transition:transform .15s ease-out,background-color .2s ease-out,border-color .2s ease-out,color .2s ease-out,box-shadow .2s ease-out}
+.pill:active,.seg button:active,.icon-btn:active,.fab:active{transform:scale(.95)}
+.heart:active{transform:scale(.85)}
+.tabbar button:active .ti{transform:scale(.9)}
+.tabbar .ti{transition:background-color .25s ease-out,transform .15s ease-out}
+.btn:active:not(:disabled){transform:scale(.97)}
+#view.enter>*,#view.enter .list>li,#view.enter .stats>.stat{animation:rise .3s ease-out both;animation-delay:calc(min(var(--i,0),8)*40ms)}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.bar{height:8px;border-radius:8px;background:var(--line);overflow:hidden}
+.bar>span{display:block;height:100%;border-radius:8px;background:linear-gradient(90deg,var(--accent),var(--glow));transform-origin:left;animation:grow .7s cubic-bezier(.2,.8,.2,1) both}
+@keyframes grow{from{transform:scaleX(0)}}
+.task.celebrate{animation:pop .45s cubic-bezier(.2,.9,.3,1.3)}
+.task.celebrate .done-badge{animation:pop .5s .1s cubic-bezier(.2,.9,.3,1.4) both}
+@keyframes pop{0%{transform:scale(.94)}60%{transform:scale(1.03)}100%{transform:none}}
+.burst{position:absolute;left:50%;top:50%;width:0;height:0;pointer-events:none;z-index:2}
+.burst i{position:absolute;left:-6px;top:-6px;width:12px;height:12px;border-radius:50%;background:var(--glow);animation:fly .8s ease-out forwards}
+.burst i:nth-child(3n){background:var(--accent)}
+@keyframes fly{to{transform:translate(var(--x),var(--y)) scale(.3);opacity:0}}
+.heart.pop{animation:pop .4s cubic-bezier(.2,.9,.3,1.5)}
+.heart[aria-pressed="true"]{color:var(--glow)}
+.stat b{display:block}
+.stat.bump b{animation:pop .5s cubic-bezier(.2,.9,.3,1.5)}
+#sheet-root .backdrop{animation:fade .2s ease-out}
+#sheet-root .backdrop.closing{animation:fade .18s ease-in reverse forwards}
+#sheet-root .backdrop.closing .sheet{animation:up .18s ease-in reverse forwards}
+.sheet{animation-duration:.25s;animation-timing-function:cubic-bezier(.2,.8,.2,1)}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+#toast{display:flex;align-items:center;gap:14px;transition:opacity .25s ease-out,transform .25s ease-out}
+#toast.has-action{pointer-events:auto;padding:6px 6px 6px 18px}
+#toast .t-act{border:0;background:color-mix(in srgb,var(--bg) 18%,transparent);color:var(--bg);font:inherit;font-weight:700;border-radius:10px;min-height:44px;padding:0 14px;cursor:pointer}
+.kbd-hint{font-size:13px;color:var(--muted);text-align:center;margin:10px 0 0}
+@media (hover:none){.kbd-hint{display:none}}
+#toast{width:max-content;max-width:min(88vw,420px);text-align:left}
