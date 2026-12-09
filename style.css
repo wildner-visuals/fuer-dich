@@ -156,3 +156,7 @@ input:focus, textarea:focus, select:focus { outline: none; border-color: var(--a
 .tabbar button .ti{padding:4px 14px;border-radius:999px}
 .tabbar button[aria-current="page"] .ti{background:var(--accent-soft)}
 .empty .e{width:84px;height:84px;margin:0 auto 12px;display:grid;place-items:center;border-radius:50%;background:var(--accent-soft)}
+
+/* Feinschliff: sichtbarer Fokus für Tastatur, ruhige Bewegung bei reduzierter Bewegung */
+:focus-visible{outline:2px solid var(--accent,#3b82f6);outline-offset:2px}
+@media (prefers-reduced-motion: reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
