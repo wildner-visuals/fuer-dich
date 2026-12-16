@@ -5,7 +5,7 @@ const STORE_KEY = 'fuer-dich:v1';
 const APP_ID = 'fuer-dich';
 const MAX_SWAPS = 2;          // so oft darf die Tagesaufgabe pro Tag gewechselt werden
 const GOAL = 100;             // eine Runde = 100 erledigte Aufgaben
-const NEWS_ID = '2026-12-09-bewegung'; // neue Kennung = Hinweisfenster erscheint erneut
+const NEWS_ID = '2026-12-17-tage-geschenke'; // neue Kennung = Hinweisfenster erscheint erneut
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -17,6 +17,9 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 const fmtDate = s => { const [y, m, d] = s.split('-'); return `${d}.${m}.${y}`; };
 const pick = arr => arr[Math.floor(Math.random() * arr.length)];
 
+const GIFT_OCC = { g: ['🎂', 'Geburtstag'], w: ['🎄', 'Weihnachten'], j: ['💍', 'Jahrestag'], so: ['🎁', 'Einfach so'] };
+const GIFT_MOODS = { top: ['😍', 'Volltreffer'], gut: ['🙂', 'Gut'], naja: ['😐', 'Eher nicht'] };
+
 /* ---------- Speicher ---------- */
 let memoryOnly = null;
 function defaults() {
@@ -24,7 +27,7 @@ function defaults() {
     app: APP_ID, version: 1,
     settings: { name: '', birthday: '', lastExport: '', seenNews: '' },
     tasks: { round: 1, done: [], today: null, history: [] },
-    prefs: [], favs: [],
+    prefs: [], favs: [], days: [], gifts: [],
   };
 }
 function normalize(raw) {
@@ -53,6 +56,11 @@ function normalize(raw) {
         cat: PREF_CATS[p.cat] ? p.cat : 'sonstiges', neg: !!p.neg,
         created: typeof p.created === 'string' ? p.created : dateStr(),
       })) : [];
+  const isDay = x => /^\d{4}-\d{2}-\d{2}$/.test(x || '');
+  d.days = Array.isArray(r.days) ? r.days.filter(x => x && typeof x.name === 'string' && x.name.trim() && isDay(x.date))
+    .map(x => ({ id: String(x.id || uid()), name: x.name.slice(0, 60), date: x.date, yearly: x.yearly !== false })) : [];
+  d.gifts = Array.isArray(r.gifts) ? r.gifts.filter(x => x && typeof x.name === 'string' && x.name.trim() && isDay(x.date))
+    .map(x => ({ id: String(x.id || uid()), name: x.name.slice(0, 120), date: x.date, occ: GIFT_OCC[x.occ] ? x.occ : 'so', mood: GIFT_MOODS[x.mood] ? x.mood : '', idea: IDEAS.some(i => i.id === x.idea) ? x.idea : '' })) : [];
   d.favs = Array.isArray(r.favs) ? r.favs.filter(f => IDEAS.some(i => i.id === f)) : [];
   return d;
 }
@@ -144,6 +152,117 @@ function birthdayDays() {
 const xmasDays = () => daysUntil(12, 24);
 const inDays = n => n === 0 ? 'heute' : n === 1 ? 'morgen' : `in ${n} Tagen`;
 
+/* ---------- Unsere Tage ---------- */
+const longDate = s => new Date(s + 'T12:00').toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' });
+// Alle kommenden Tage, eigene plus Geburtstag, nächster zuerst
+function upcomingDays() {
+  const t0 = dayNum(dateStr());
+  const out = S.days.map(x => {
+    const [y, m, d] = x.date.split('-').map(Number);
+    const fut = dayNum(x.date) - t0;
+    if (!x.yearly || fut > 0) return { ...x, left: fut, years: 0 };
+    const left = daysUntil(m, d);
+    const dt = new Date((t0 + left) * 864e5);
+    return { ...x, left, years: dt.getUTCFullYear() - y };
+  });
+  if (S.settings.birthday) {
+    const left = birthdayDays(), dt = new Date((t0 + left) * 864e5);
+    out.push({ id: '', name: partner() ? `Geburtstag: ${partner()}` : 'Geburtstag', date: S.settings.birthday, left, years: 0, age: dt.getUTCFullYear() - Number(S.settings.birthday.slice(0, 4)) });
+  }
+  return out.filter(x => x.left >= 0).sort((a, b) => a.left - b.left);
+}
+function daysHTML() {
+  const list = upcomingDays();
+  const past = S.days.filter(x => !x.yearly && x.date < dateStr());
+  const row = x => {
+    const sub = x.left < 0 ? longDate(x.date) : [longDate(x.date), x.years ? `${x.years} ${x.years === 1 ? 'Jahr' : 'Jahre'}` : '', x.age > 0 && x.age < 120 ? `wird ${x.age}` : ''].filter(Boolean).join(' · ');
+    const num = x.left < 0 ? '<span class="cd past">vorbei</span>' : x.left === 0 ? '<span class="cd now">Heute</span>' : `<span class="cd"><b>${x.left}</b>${x.left === 1 ? 'Tag' : 'Tage'}</span>`;
+    return `<li>${x.id ? `<button class="day" data-act="edit-day" data-id="${esc(x.id)}">` : '<div class="day">'}${num}<span class="dt"><strong>${esc(x.name)}</strong><small>${esc(sub)}</small></span>${x.id ? '</button>' : '</div>'}</li>`;
+  };
+  return `<section class="card days"><h2>Unsere Tage</h2>
+    ${list.length || past.length ? `<ul>${list.map(row).join('')}${past.map(x => row({ ...x, left: -1 })).join('')}</ul>` : '<p class="hint">Jahrestag, Kennenlerntag, erster Urlaub: Trag ein, was ihr nicht vergessen wollt.</p>'}
+    <div class="row"><button class="btn secondary small" data-act="add-day">＋ Tag eintragen</button>${list.length ? '<button class="btn ghost small" data-act="days-cal">In den Kalender</button>' : ''}</div></section>`;
+}
+function openDaySheet(id) {
+  const x = id ? S.days.find(d => d.id === id) : null;
+  lastFocus = document.activeElement;
+  $('#sheet-root').innerHTML = `<div class="backdrop" data-act="close-sheet"><div class="sheet" role="dialog" aria-modal="true" aria-label="Tag eintragen">
+    <div class="grab"></div><h2>${x ? 'Tag bearbeiten' : 'Neuer Tag'}</h2>
+    <label class="label" for="day-name">Was ist das für ein Tag?</label>
+    <input type="text" id="day-name" maxlength="60" autocomplete="off" placeholder="z. B. Jahrestag" value="${x ? esc(x.name) : ''}">
+    ${x ? '' : `<div class="filters quick">${['Jahrestag', 'Kennenlerntag', 'Hochzeitstag', 'Urlaub'].map(n => `<button type="button" class="pill" data-quick="${n}">${n}</button>`).join('')}</div>`}
+    <label class="label" for="day-date">Datum</label><input type="date" id="day-date" value="${x ? x.date : ''}">
+    <label class="check"><input type="checkbox" id="day-year" ${!x || x.yearly ? 'checked' : ''}> Jedes Jahr</label>
+    <div class="stack" style="margin-top:12px"><button class="btn" id="day-save">Speichern</button>${x ? '<button class="btn danger" id="day-del">Löschen</button>' : ''}</div></div></div>`;
+  const sheet = $('.sheet');
+  sheet.addEventListener('click', e => {
+    e.stopPropagation();
+    const q = e.target.closest('[data-quick]'); if (!q) return;
+    $('#day-name').value = q.dataset.quick; $('#day-year').checked = q.dataset.quick !== 'Urlaub';
+  });
+  $('#day-save').onclick = () => {
+    const name = $('#day-name').value.trim(), date = $('#day-date').value, yearly = $('#day-year').checked;
+    if (!name) { $('#day-name').focus(); toast('Bitte einen Namen eintragen.'); return; }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { toast('Bitte ein Datum wählen.'); return; }
+    if (x) Object.assign(x, { name, date, yearly }); else S.days.push({ id: uid(), name, date, yearly });
+    save(); closeSheet(); render(true); toast('Gespeichert');
+  };
+  if (x) $('#day-del').onclick = () => {
+    S.days = S.days.filter(d => d !== x); save(); closeSheet(); render(true);
+    toast('Tag gelöscht', 'Rückgängig', () => { S.days.push(x); save(); render(true); });
+  };
+}
+function daysToCalendar() {
+  const list = upcomingDays();
+  kalenderTermine(list.map(x => {
+    const start = new Date(); start.setDate(start.getDate() + x.left); start.setHours(9, 0, 0, 0);
+    return { titel: x.name, start, ganztags: true, alarme: x.left >= 7 || x.yearly || !x.id ? [7 * 1440 - 540, -540] : [-540], regel: x.yearly || !x.id ? 'FREQ=YEARLY' : undefined };
+  }), 'Unsere Tage');
+}
+
+/* ---------- Schon verschenkt ---------- */
+function giftsHTML() {
+  const list = [...S.gifts].sort((a, b) => b.date.localeCompare(a.date));
+  let y = '';
+  return `<section class="gifts"><div class="head"><h2>Schon verschenkt</h2><button class="btn secondary small" data-act="add-gift">＋ Eintragen</button></div>
+    ${list.length ? `<ul class="list">${list.map(g => {
+      const jahr = g.date.slice(0, 4), kopf = jahr !== y ? `<li class="year">${jahr}</li>` : ''; y = jahr;
+      return `${kopf}<li class="item gift"><button data-act="edit-gift" data-id="${esc(g.id)}"><span class="e">${GIFT_OCC[g.occ][0]}</span><span class="dt"><strong>${esc(g.name)}</strong><small>${GIFT_OCC[g.occ][1]} · ${new Date(g.date + 'T12:00').toLocaleDateString('de-DE', { day: 'numeric', month: 'long' })}</small></span>${g.mood ? `<span class="e" title="${GIFT_MOODS[g.mood][1]}">${GIFT_MOODS[g.mood][0]}</span>` : ''}</button></li>`;
+    }).join('')}</ul>` : '<p class="hint">Halte fest, was du verschenkt hast. So schenkst du nichts doppelt und weißt, was gut ankam.</p>'}</section>`;
+}
+function openGiftSheet(id, idea) {
+  const g = id ? S.gifts.find(x => x.id === id) : null;
+  let occ = g ? g.occ : idea ? ui.occ : 'so', mood = g ? g.mood : '';
+  lastFocus = document.activeElement;
+  const seg = (key, obj, cur) => `<div class="seg ${key === 'occ' ? 'two' : 'three'}" data-seg="${key}">${Object.entries(obj).map(([k, [e, l]]) => `<button type="button" data-v="${k}" aria-pressed="${k === cur}"><span class="e">${e}</span>${l}</button>`).join('')}</div>`;
+  $('#sheet-root').innerHTML = `<div class="backdrop" data-act="close-sheet"><div class="sheet" role="dialog" aria-modal="true" aria-label="Geschenk eintragen">
+    <div class="grab"></div><h2>${g ? 'Geschenk bearbeiten' : 'Verschenkt'}</h2>
+    <label class="label" for="gift-name">Was hast du verschenkt?</label><input type="text" id="gift-name" maxlength="120" autocomplete="off" value="${esc(g ? g.name : idea ? idea.t : '')}">
+    <label class="label" for="gift-date">Wann?</label><input type="date" id="gift-date" value="${g ? g.date : dateStr()}">
+    <span class="label">Anlass</span>${seg('occ', GIFT_OCC, occ)}
+    <span class="label">Wie kam es an? (optional)</span>${seg('mood', GIFT_MOODS, mood)}
+    <div class="stack" style="margin-top:16px"><button class="btn" id="gift-save">Speichern</button>${g ? '<button class="btn danger" id="gift-del">Löschen</button>' : ''}</div></div></div>`;
+  $('.sheet').addEventListener('click', e => {
+    e.stopPropagation();
+    const b = e.target.closest('[data-seg] button'); if (!b) return;
+    const s = b.closest('[data-seg]');
+    if (s.dataset.seg === 'occ') occ = b.dataset.v; else mood = mood === b.dataset.v ? '' : b.dataset.v;
+    const cur = s.dataset.seg === 'occ' ? occ : mood;
+    s.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === cur));
+  });
+  $('#gift-save').onclick = () => {
+    const name = $('#gift-name').value.trim(), date = $('#gift-date').value;
+    if (!name) { $('#gift-name').focus(); toast('Bitte eintragen, was es war.'); return; }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { toast('Bitte ein Datum wählen.'); return; }
+    if (g) Object.assign(g, { name, date, occ, mood }); else S.gifts.push({ id: uid(), name, date, occ, mood, idea: idea ? idea.id : '' });
+    save(); closeSheet(); render(true); toast('Gespeichert');
+  };
+  if (g) $('#gift-del').onclick = () => {
+    S.gifts = S.gifts.filter(x => x !== g); save(); closeSheet(); render(true);
+    toast('Geschenk gelöscht', 'Rückgängig', () => { S.gifts.push(g); save(); render(true); });
+  };
+}
+
 /* ---------- Ansichten ---------- */
 function viewHeute() {
   ensureToday();
@@ -167,6 +286,7 @@ function viewHeute() {
        </div>
        <p class="hint swap-hint">${left === MAX_SWAPS ? 'Zurück geht nicht – jede übersprungene Aufgabe ist für heute weg.'
          : left ? 'Noch ein Wechsel. Die Aufgabe danach gilt für heute.' : 'Diese Aufgabe ist deine für heute. Morgen gibt es wieder 2 Wechsel.'}</p>`;
+  h += daysHTML();
   h += `<div class="stats" style="margin-top:18px">
     <div class="stat"><b>${streak()}</b><span>Tage in Folge</span></div>
     <div class="stat"><b>${laengsteSerie()}</b><span>längste Serie</span></div>
@@ -221,9 +341,10 @@ function viewIdeen() {
   let pool = IDEAS.filter(i => i.d === ui.dir && i.o.includes(ui.occ));
   if (ui.favs) pool = IDEAS.filter(i => S.favs.includes(i.id));
   const rand = seededRand(7);
+  const given = new Map(S.gifts.filter(g => g.idea).map(g => [g.idea, g]));
   const scored = pool.map(i => {
     const hits = goods.filter(p => i.c.includes(p.cat));
-    return { i, hits, s: hits.length * 2 + rand() };
+    return { i, hits, s: hits.length * 2 + rand() - (given.has(i.id) ? 1000 : 0) };
   }).sort((a, b) => b.s - a.s);
 
   const perPage = 4;
@@ -240,10 +361,12 @@ function viewIdeen() {
     return `<article class="card idea">${dirTag}<div style="display:flex;justify-content:space-between;align-items:flex-start"><h3>${esc(i.t)}</h3>
       <button class="heart" data-act="fav" data-id="${i.id}" aria-label="${fav ? 'Nicht mehr merken' : 'Merken'}" aria-pressed="${fav}">${fav ? '♥' : '♡'}</button></div>
       <p>${esc(i.x)}</p>
-      ${note ? `<div class="match">💡 Passt zu deiner Notiz: „${esc(note.text.length > 90 ? note.text.slice(0, 90) + '…' : note.text)}“</div>` : ''}</article>`;
+      ${note ? `<div class="match">💡 Passt zu deiner Notiz: „${esc(note.text.length > 90 ? note.text.slice(0, 90) + '…' : note.text)}“</div>` : ''}
+      ${given.has(i.id) ? `<div class="given">✓ Verschenkt am ${longDate(given.get(i.id).date)}</div>` : `<button class="pill give" data-act="give" data-id="${i.id}">🎁 Verschenkt</button>`}</article>`;
   }).join('');
   if (!ui.favs && pages > 1) h += `<button class="btn secondary" data-act="more-ideas">Weitere Ideen (${page + 1}/${pages})</button>`;
 
+  h += giftsHTML();
   if (!ui.favs) {
     const inspo = goods.slice().sort((a, b) => (a.id + ui.page).localeCompare(b.id + ui.page)).slice(0, 3);
     h += `<h2 style="font-size:18px;margin:24px 2px 10px">Aus deinen Notizen</h2>`;
@@ -276,7 +399,7 @@ function viewMehr() {
   <section class="card"><h2>Zurücksetzen</h2>
     <div class="stack"><button class="btn danger" data-act="reset-tasks">Aufgaben-Fortschritt zurücksetzen</button>
     <button class="btn danger" data-act="reset-all">Alle Daten löschen</button></div></section>
-  <p class="hint" style="text-align:center">Für dich · Version 1.1${memoryOnly ? '<br><b>Achtung: Speichern im Browser ist blockiert.</b>' : ''}</p>`;
+  <p class="hint" style="text-align:center">Für dich · Version 1.2${memoryOnly ? '<br><b>Achtung: Speichern im Browser ist blockiert.</b>' : ''}</p>`;
 }
 
 /* ---------- Rendering ---------- */
@@ -386,9 +509,8 @@ function showNews() {
   $('#sheet-root').innerHTML = `<div class="backdrop"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="news-title">
     <div class="grab"></div><h2 id="news-title">✨ Neu in „Für dich“</h2>
     <ul class="news">
-      <li><b>Mehr Bewegung:</b> Reiter blenden weich ein, Karten und Listen erscheinen gestaffelt, Knöpfe geben beim Tippen nach.</li>
-      <li><b>Erfolgsmoment:</b> Beim Abhaken federt die Karte und ein kleiner Funkenregen erscheint. Mit „Rückgängig“ im Hinweis nimmst du es sofort zurück.</li>
-      <li><b>Sicherer:</b> Gelöschte Notizen lassen sich einige Sekunden lang wiederherstellen; der Fortschrittsbalken zeigt das Ziel jetzt farbig.</li>
+      <li><b>Unsere Tage:</b> Jahrestag, Kennenlerntag oder ein eigener Termin, unter „Heute“ mit Countdown. Auf Wunsch erinnert dich dein Kalender eine Woche vorher.</li>
+      <li><b>Schon verschenkt:</b> Unter „Ideen“ festhalten, was du wann verschenkt hast und wie es ankam. Verschenkte Ideen rutschen nach hinten.</li>
     </ul>
     <button class="btn" data-act="close-news">Verstanden</button></div></div>`;
 }
@@ -412,7 +534,7 @@ async function doImport(file) {
     const data = JSON.parse(await file.text());
     if (!data || data.app !== APP_ID || typeof data.version !== 'number') throw new Error('format');
     const n = normalize(data);
-    if (!confirm(`Backup einspielen?\n\n${n.prefs.length} Notizen, ${n.tasks.history.length} erledigte Aufgaben.\nDeine aktuellen Daten werden ersetzt.`)) return;
+    if (!confirm(`Backup einspielen?\n\n${n.prefs.length} Notizen, ${n.days.length} Tage, ${n.gifts.length} Geschenke, ${n.tasks.history.length} erledigte Aufgaben.\nDeine aktuellen Daten werden ersetzt.`)) return;
     keepTodaysSwaps(n, S); n.settings.seenNews = S.settings.seenNews;
     S = n; save(); render(true); toast('Backup eingespielt');
   } catch { toast('Das ist keine gültige Backup-Datei.'); }
@@ -449,6 +571,12 @@ document.addEventListener('click', e => {
     case 'add-pref': openPrefSheet(); break;
     case 'edit-pref': openPrefSheet(el.dataset.id); break;
     case 'close-sheet': closeSheet(); break;
+    case 'add-day': openDaySheet(); break;
+    case 'edit-day': openDaySheet(el.dataset.id); break;
+    case 'days-cal': daysToCalendar(); break;
+    case 'add-gift': openGiftSheet(); break;
+    case 'edit-gift': openGiftSheet(el.dataset.id); break;
+    case 'give': openGiftSheet(null, IDEAS.find(i => i.id === el.dataset.id)); break;
     case 'occ': ui.occ = v; ui.page = 0; ui.favs = false; render(true); break;
     case 'dir': ui.dir = v; ui.page = 0; ui.favs = false; render(true); break;
     case 'more-ideas': ui.page++; render(); break;
