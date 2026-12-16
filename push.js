@@ -143,17 +143,17 @@
     resetEinmal().then(() => pruefen()).then((ok) => zeigeHinweis(() => { if (!ok) zeigeKnopf(); })).catch(() => zeigeHinweis(() => zeigeKnopf()));
   }
 
-  // Einmaliger Hinweis: Support oben, Benachrichtigung unten links
+  // Einmaliger Hinweis. Ohne Ortsangabe, weil der Knopf je nach App woanders steht
   function zeigeHinweis(danach) {
     try { if (localStorage.getItem(HINWEIS) === '1') return danach(); } catch (e) {}
     const box = document.createElement('div');
     box.style.cssText = 'position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top) + 64px);z-index:20;padding:14px 16px;border-radius:14px;background:var(--surface,#fff);color:var(--ink,#111);font:500 .9rem/1.45 system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.25)';
     const text = document.createElement('div');
-    text.textContent = 'Kurz vorab: Für eine bessere Kommunikation nutz bitte oben den Support-Knopf, wenn du Wünsche, Fehler oder Fragen hast. Und damit du auf dem Laufenden bleibst, kannst du unten links „Erinnerungen aufs Handy“ aktivieren. Das ist nur eine Push-Benachrichtigung. Liebe Grüße, Julius.';
+    text.textContent = 'Kurz vorab: Für eine bessere Kommunikation nutz bitte oben den Support-Knopf, wenn du Wünsche, Fehler oder Fragen hast. Und damit du auf dem Laufenden bleibst, kannst du den Knopf „Erinnerungen aufs Handy“ antippen. Das ist nur eine Push-Benachrichtigung. Liebe Grüße, Julius.';
     const ok = document.createElement('button');
     ok.type = 'button';
     ok.textContent = 'Verstanden';
-    ok.style.cssText = 'margin-top:10px;padding:8px 14px;border-radius:999px;border:0;background:var(--accent,#b5651d);color:var(--accent-ink,#fff);font:600 .88rem system-ui,sans-serif;cursor:pointer';
+    ok.style.cssText = 'margin-top:10px;min-height:44px;padding:8px 18px;border-radius:999px;border:0;background:var(--accent,#b5651d);color:var(--accent-ink,#fff);font:600 .88rem system-ui,sans-serif;cursor:pointer';
     ok.addEventListener('click', () => {
       try { localStorage.setItem(HINWEIS, '1'); } catch (e) {}
       box.remove();
@@ -186,11 +186,11 @@
     const ja = document.createElement('button');
     ja.type = 'button';
     ja.textContent = 'Ja, gern';
-    ja.style.cssText = 'margin-top:10px;margin-right:8px;padding:8px 14px;border-radius:999px;border:0;background:var(--accent,#b5651d);color:var(--accent-ink,#fff);font:600 .88rem system-ui,sans-serif;cursor:pointer';
+    ja.style.cssText = 'margin-top:10px;margin-right:8px;min-height:44px;padding:8px 18px;border-radius:999px;border:0;background:var(--accent,#b5651d);color:var(--accent-ink,#fff);font:600 .88rem system-ui,sans-serif;cursor:pointer';
     const nein = document.createElement('button');
     nein.type = 'button';
     nein.textContent = 'Nein danke';
-    nein.style.cssText = 'margin-top:10px;padding:8px 14px;border-radius:999px;border:0;background:transparent;color:var(--ink,#111);font:600 .88rem system-ui,sans-serif;cursor:pointer';
+    nein.style.cssText = 'margin-top:10px;min-height:44px;padding:8px 18px;border-radius:999px;border:0;background:transparent;color:var(--ink,#111);font:600 .88rem system-ui,sans-serif;cursor:pointer';
     ja.addEventListener('click', async () => {
       ja.disabled = true; nein.disabled = true;
       text.textContent = 'Wird eingerichtet ...';
@@ -214,7 +214,7 @@
     b.type = 'button';
     b.dataset.pushKnopf = '1';
     b.textContent = 'Erinnerungen aufs Handy';
-    b.style.cssText = 'position:fixed;left:16px;bottom:calc(env(safe-area-inset-bottom) + 88px);z-index:12;padding:10px 14px;border-radius:999px;border:0;background:var(--accent,#b5651d);color:var(--accent-ink,#fff);font:600 .88rem system-ui,sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.25);cursor:pointer';
+    b.style.cssText = 'position:fixed;left:16px;bottom:calc(env(safe-area-inset-bottom) + 88px);z-index:12;min-height:44px;padding:10px 16px;border-radius:999px;border:0;background:var(--accent,#b5651d);color:var(--accent-ink,#fff);font:600 .88rem system-ui,sans-serif;box-shadow:0 2px 10px rgba(0,0,0,.25);cursor:pointer';
     b.addEventListener('click', async () => {
       // Gesperrt: der Browser fragt nicht mehr, dann verschwindet der Knopf
       if (!unterstuetzt() || Notification.permission === 'denied') { b.remove(); return; }
