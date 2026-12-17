@@ -5,7 +5,7 @@ const STORE_KEY = 'fuer-dich:v1';
 const APP_ID = 'fuer-dich';
 const MAX_SWAPS = 2;          // so oft darf die Tagesaufgabe pro Tag gewechselt werden
 const GOAL = 100;             // eine Runde = 100 erledigte Aufgaben
-const NEWS_ID = '2026-12-17-tage-geschenke'; // neue Kennung = Hinweisfenster erscheint erneut
+const NEWS_ID = '2026-12-18-zufall'; // neue Kennung = Hinweisfenster erscheint erneut
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -336,6 +336,8 @@ function viewIdeen() {
       `<button aria-pressed="${ui.dir === k}" data-act="dir" data-v="${k}"><span class="e">${d.icon}</span>${d.label}</button>`).join('')}</div>
     <p class="hint" style="margin:8px 2px 16px">${DIRECTIONS[ui.dir].sub}</p>`;
 
+  const wurf = ui.zufall && IDEAS.find(i => i.id === ui.zufall && i.o.includes(ui.occ));
+  if (wurf) h += `<div class="card" role="status" style="padding:16px"><small class="hint">Vorschlag für dich</small><h3 style="margin:4px 0">${esc(wurf.t)}</h3><p style="margin:0">${esc(wurf.x)}</p></div>`;
   if (bads.length) h += `<div class="card" style="padding:14px 16px"><b>Besser nicht:</b><div class="hint">${bads.map(b => esc(b.text)).join(' · ')}</div></div>`;
 
   let pool = IDEAS.filter(i => i.d === ui.dir && i.o.includes(ui.occ));
@@ -352,7 +354,7 @@ function viewIdeen() {
   const page = ui.page % pages;
   const shown = ui.favs ? scored : scored.slice(page * perPage, page * perPage + perPage);
 
-  h += `<div class="row" style="margin-bottom:12px"><button class="pill" aria-pressed="${ui.favs}" data-act="toggle-favs">★ Gemerkt (${S.favs.length})</button></div>`;
+  h += `<div class="row" style="margin-bottom:12px"><button class="pill" aria-pressed="${ui.favs}" data-act="toggle-favs">★ Gemerkt (${S.favs.length})</button><button class="pill" data-act="zufall">🎲 Überrasch mich</button></div>`;
   if (!shown.length) h += `<div class="empty"><span class="e">♡</span>Noch nichts gemerkt.</div>`;
   h += shown.map(({ i, hits }) => {
     const note = hits.length ? pick(hits.slice(0, 3)) : null;
@@ -509,6 +511,7 @@ function showNews() {
   $('#sheet-root').innerHTML = `<div class="backdrop"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="news-title">
     <div class="grab"></div><h2 id="news-title">✨ Neu in „Für dich“</h2>
     <ul class="news">
+      <li><b>Überrasch mich:</b> Unter „Ideen“ zieht ein Tipp eine zufällige Geschenkidee für den gewählten Anlass.</li>
       <li><b>Unsere Tage:</b> Jahrestag, Kennenlerntag oder ein eigener Termin, unter „Heute“ mit Countdown. Auf Wunsch erinnert dich dein Kalender eine Woche vorher.</li>
       <li><b>Schon verschenkt:</b> Unter „Ideen“ festhalten, was du wann verschenkt hast und wie es ankam. Verschenkte Ideen rutschen nach hinten.</li>
     </ul>
@@ -580,6 +583,12 @@ document.addEventListener('click', e => {
     case 'occ': ui.occ = v; ui.page = 0; ui.favs = false; render(true); break;
     case 'dir': ui.dir = v; ui.page = 0; ui.favs = false; render(true); break;
     case 'more-ideas': ui.page++; render(); break;
+    case 'zufall': {
+      const pool = IDEAS.filter(i => i.o.includes(ui.occ) && !S.gifts.some(g => g.idea === i.id) && i.id !== ui.zuletztZufall);
+      if (!pool.length) break;
+      const i = pool[Math.floor(Math.random() * pool.length)];
+      ui.zuletztZufall = i.id; ui.zufall = i.id; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); break;
+    }
     case 'toggle-favs': ui.favs = !ui.favs; render(true); break;
     case 'fav': {
       const id = el.dataset.id;
