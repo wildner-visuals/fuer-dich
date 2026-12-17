@@ -1,5 +1,5 @@
 /* Kalender-Baustein, gemeinsam für alle Apps: legt Termine mit Erinnerung in den Handy-Kalender.
-   Aufruf: kalenderTermine([{ titel, start: Date, minuten?, ganztags?, alarme?: [Minuten vorher], regel?: 'FREQ=DAILY', notiz? }], 'dateiname')
+   Aufruf: kalenderTermine([{ titel, start: Date, minuten?, ganztags?, alarme?: [Minuten vorher], regel?: 'FREQ=DAILY', notiz?, uid? (gleiche uid = Termin wird beim nächsten Mal ersetzt) }], 'dateiname')
    iPhone: Teilen-Menü, sonst Download einer .ics-Datei. Es wird nichts an einen Server gesendet. */
 (function () {
   const p = (n) => String(n).padStart(2, '0');
@@ -21,7 +21,7 @@
     const stempel = new Date().toISOString().replace(/[-:]|\.\d+/g, '');
     const z = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Wildner Visuals//Apps//DE', 'CALSCALE:GREGORIAN'];
     termine.forEach((t, i) => {
-      z.push('BEGIN:VEVENT', `UID:${Date.now().toString(36)}-${i}-${Math.random().toString(36).slice(2, 8)}@wildner-visuals`, `DTSTAMP:${stempel}`);
+      z.push('BEGIN:VEVENT', `UID:${t.uid ? `${t.uid}@wildner-visuals` : `${Date.now().toString(36)}-${i}-${Math.random().toString(36).slice(2, 8)}@wildner-visuals`}`, `DTSTAMP:${stempel}`);
       if (t.ganztags) {
         const ende = new Date(t.start.getFullYear(), t.start.getMonth(), t.start.getDate() + 1);
         z.push(`DTSTART;VALUE=DATE:${tag(t.start)}`, `DTEND;VALUE=DATE:${tag(ende)}`);

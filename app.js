@@ -352,14 +352,14 @@ function viewIdeen() {
   const page = ui.page % pages;
   const shown = ui.favs ? scored : scored.slice(page * perPage, page * perPage + perPage);
 
-  h += `<div class="row" style="margin-bottom:12px"><button class="pill" aria-pressed="${ui.favs}" data-act="toggle-favs">♥ Gemerkt (${S.favs.length})</button></div>`;
+  h += `<div class="row" style="margin-bottom:12px"><button class="pill" aria-pressed="${ui.favs}" data-act="toggle-favs">★ Gemerkt (${S.favs.length})</button></div>`;
   if (!shown.length) h += `<div class="empty"><span class="e">♡</span>Noch nichts gemerkt.</div>`;
   h += shown.map(({ i, hits }) => {
     const note = hits.length ? pick(hits.slice(0, 3)) : null;
     const fav = S.favs.includes(i.id);
     const dirTag = ui.favs ? `<span class="chip" style="margin-bottom:8px">${DIRECTIONS[i.d].icon} ${DIRECTIONS[i.d].label}</span><br>` : '';
     return `<article class="card idea">${dirTag}<div style="display:flex;justify-content:space-between;align-items:flex-start"><h3>${esc(i.t)}</h3>
-      <button class="heart" data-act="fav" data-id="${i.id}" aria-label="${fav ? 'Nicht mehr merken' : 'Merken'}" aria-pressed="${fav}">${fav ? '♥' : '♡'}</button></div>
+      <button class="heart" data-act="fav" data-id="${i.id}" aria-label="${fav ? 'Nicht mehr merken' : 'Merken'}" aria-pressed="${fav}">${fav ? '★' : '☆'}</button></div>
       <p>${esc(i.x)}</p>
       ${note ? `<div class="match">💡 Passt zu deiner Notiz: „${esc(note.text.length > 90 ? note.text.slice(0, 90) + '…' : note.text)}“</div>` : ''}
       ${given.has(i.id) ? `<div class="given">✓ Verschenkt am ${longDate(given.get(i.id).date)}</div>` : `<button class="pill give" data-act="give" data-id="${i.id}">🎁 Verschenkt</button>`}</article>`;
@@ -561,7 +561,7 @@ document.addEventListener('click', e => {
       if (!S.tasks.done.includes(td.id)) S.tasks.done.push(td.id);
       S.tasks.history.push({ date: td.date, id: td.id, round: Math.floor(S.tasks.history.length / GOAL) + 1 });
       save(); window.pushStatusMelden?.(true, td.date); ui.fx = 'done'; render(true);
-      toast('Super – das kommt an 💛', 'Rückgängig', undoTask); break;
+      toast('Super – das kommt an', 'Rückgängig', undoTask); break;
     }
     case 'undo-task': undoTask(); break;
     case 'swap-task': swapTask(); render(true); break;
@@ -586,7 +586,7 @@ document.addEventListener('click', e => {
       const added = !S.favs.includes(id);
       S.favs = added ? [...S.favs, id] : S.favs.filter(f => f !== id);
       if (added) ui.popFav = id;
-      save(); render(true); if (added) toast('Gemerkt ♥'); break;
+      save(); render(true); if (added) toast('Gemerkt'); break;
     }
     case 'export': doExport(); break;
     case 'import': $('#import-file').click(); break;
