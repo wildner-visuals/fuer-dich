@@ -37,10 +37,21 @@
     }
     return x.responseText ? JSON.parse(x.responseText) : null;
   };
+  // Heute-Einträge für die Gruppe (Cockpit „Heute“): die nächsten drei Tage und Geschenke
+  const feedVon = (roh) => {
+    try {
+      const d = JSON.parse(roh), pad = n => String(n).padStart(2, '0'), n = new Date(), F = 'Nächste Tage und Geschenke';
+      const tag = n.getFullYear() + '-' + pad(n.getMonth() + 1) + '-' + pad(n.getDate());
+      const bis = k => Math.round((new Date(k + 'T12:00:00') - new Date(tag + 'T12:00:00')) / 86400000);
+      const naechstes = x => { let t = x.date; if (x.yearly && t < tag) { t = n.getFullYear() + t.slice(4); if (t < tag) t = (n.getFullYear() + 1) + t.slice(4); } return { name: x.name, t }; };
+      const liste = [...(d.days || []), ...(d.gifts || [])].filter(x => x.date).map(naechstes).filter(x => x.t >= tag).sort((a, b) => a.t.localeCompare(b.t)).slice(0, 3);
+      return { funktionen: [F], heute: liste.map(x => ({ funktion: F, titel: x.name, zeit: x.t + 'T08:00:00', details: bis(x.t) === 0 ? 'heute' : 'in ' + bis(x.t) + ' Tagen' })) };
+    } catch (e) { return {}; }
+  };
   const hochladen = (code) => {
     const roh = localStorage.getItem(KEY);
     if (roh == null || !code) return;
-    rpc('grp_speichern', { p_code: code, p_app: APP, p_data: { roh: roh } });
+    rpc('grp_speichern', { p_code: code, p_app: APP, p_data: Object.assign({ roh: roh }, feedVon(roh)) });
     eingang.call(localStorage, OFFEN_K, '0');
   };
   const offeneUebertragen = () => { if (aktivCode() && localStorage.getItem(OFFEN_K) === '1') hochladen(aktivCode()); };
