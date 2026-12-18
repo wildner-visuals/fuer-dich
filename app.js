@@ -264,6 +264,14 @@ function openGiftSheet(id, idea) {
 }
 
 /* ---------- Ansichten ---------- */
+// Eine Frage für den Abend, jeden Tag eine andere (feste Reihenfolge, kein Netz nötig)
+const ABEND_FRAGEN = [
+  'Was war heute der schönste kleine Moment?', 'Wofür warst du heute dankbar, auch wenn es klein war?',
+  'Was hat dich heute zum Lachen gebracht?', 'Was wünschst du dir für morgen von mir?',
+  'Was hat dir heute gutgetan?', 'Worüber hättest du gern mehr gesprochen?',
+  'Welche Kleinigkeit soll ich dir öfter machen?', 'Wann hast du dich heute gesehen gefühlt?',
+];
+function dayOfYear() { const d = new Date(); return Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 864e5); }
 function viewHeute() {
   ensureToday();
   const td = S.tasks.today, task = taskById(td.id), g = TASK_GROUPS[task.g];
@@ -275,7 +283,9 @@ function viewHeute() {
     ${td.done ? '<div class="done-badge">✓ Erledigt – schön gemacht!</div>' : ''}
     <p class="big">${esc(task.t)}</p>
     ${td.done ? '<p class="hint">Morgen wartet die nächste Aufgabe auf dich.</p>' : ''}
-  </section>`;
+    <button class="btn ghost small" data-act="share-task">📤 Diese Aufgabe teilen</button>
+  </section>
+  <section class="card abend"><span class="chip">🌙 Frage für heute Abend</span><p class="big">${esc(ABEND_FRAGEN[dayOfYear() % ABEND_FRAGEN.length])}</p></section>`;
   h += td.done
     ? `<button class="btn ghost" data-act="undo-task">Doch noch nicht erledigt</button>`
     : `<div class="stack"><button class="btn" data-act="done-task">✓ Erledigt</button>
@@ -567,6 +577,12 @@ document.addEventListener('click', e => {
       toast('Super – das kommt an', 'Rückgängig', undoTask); break;
     }
     case 'undo-task': undoTask(); break;
+    case 'share-task': {
+      const txt = `Heute für uns: ${taskById(S.tasks.today.id).t}`;
+      if (navigator.share) navigator.share({ text: txt }).catch(() => {});
+      else navigator.clipboard.writeText(txt).then(() => toast('In die Zwischenablage kopiert')).catch(() => {});
+      break;
+    }
     case 'swap-task': swapTask(); render(true); break;
     case 'close-news': S.settings.seenNews = NEWS_ID; save(); closeSheet(); break;
     case 'toggle-history': ui.history = !ui.history; render(true); break;
