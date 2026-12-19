@@ -1,5 +1,5 @@
 /* Service Worker: macht die App offline nutzbar. Bei Änderungen an Dateien VERSION erhöhen. */
-const VERSION = 'v48';
+const VERSION = 'v49';
 const CACHE = 'fuer-dich-' + VERSION;
 const FILES = ['gruppe.js', './', 'hilfe.js', 'ziehen.js', 'index.html', 'style.css', 'kopf.svg', 'data.js', 'app.js', 'kalender.js', 'manifest.webmanifest',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
