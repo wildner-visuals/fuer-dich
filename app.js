@@ -5,7 +5,7 @@ const STORE_KEY = 'fuer-dich:v1';
 const APP_ID = 'fuer-dich';
 const MAX_SWAPS = 2;          // so oft darf die Tagesaufgabe pro Tag gewechselt werden
 const GOAL = 100;             // eine Runde = 100 erledigte Aufgaben
-const NEWS_ID = '2026-12-18-zufall'; // neue Kennung = Hinweisfenster erscheint erneut
+const NEWS_ID = '2026-12-20-paar'; // neue Kennung = Hinweisfenster erscheint erneut
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -28,6 +28,7 @@ function defaults() {
     settings: { name: '', birthday: '', lastExport: '', seenNews: '' },
     tasks: { round: 1, done: [], today: null, history: [] },
     prefs: [], favs: [], days: [], gifts: [],
+    paar: { a: '', b: '' }, wishes: [],
   };
 }
 function normalize(raw) {
@@ -61,6 +62,11 @@ function normalize(raw) {
     .map(x => ({ id: String(x.id || uid()), name: x.name.slice(0, 60), date: x.date, yearly: x.yearly !== false })) : [];
   d.gifts = Array.isArray(r.gifts) ? r.gifts.filter(x => x && typeof x.name === 'string' && x.name.trim() && isDay(x.date))
     .map(x => ({ id: String(x.id || uid()), name: x.name.slice(0, 120), date: x.date, occ: GIFT_OCC[x.occ] ? x.occ : 'so', mood: GIFT_MOODS[x.mood] ? x.mood : '', idea: IDEAS.some(i => i.id === x.idea) ? x.idea : '' })) : [];
+  // Als Paar: Namen beider Personen und die Wünsche, die jede Person für die andere einträgt (liegen in der Gruppe)
+  const pr = r.paar || {};
+  d.paar = { a: typeof pr.a === 'string' ? pr.a.slice(0, 40) : '', b: typeof pr.b === 'string' ? pr.b.slice(0, 40) : '' };
+  d.wishes = Array.isArray(r.wishes) ? r.wishes.filter(w => w && typeof w.text === 'string' && w.text.trim() && (w.von === 'a' || w.von === 'b'))
+    .map(w => ({ id: String(w.id || uid()), von: w.von, text: w.text.slice(0, 200), created: typeof w.created === 'string' ? w.created : dateStr(), done: !!w.done })) : [];
   d.favs = Array.isArray(r.favs) ? r.favs.filter(f => IDEAS.some(i => i.id === f)) : [];
   return d;
 }
@@ -136,7 +142,11 @@ function streak() {
 /* ---------- UI-Zustand ---------- */
 const ui = { tab: 'heute', filter: 'alle', occ: null, dir: 'wohlfuehlen', page: 0, favs: false, history: false, fx: null, popFav: null };
 const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-const partner = () => S.settings.name.trim();
+/* Wer bin ich auf diesem Gerät? 'a' oder 'b'. Bewusst nicht im Gruppenstand, sondern nur auf diesem Gerät. */
+const ichNr = () => { try { const v = localStorage.getItem('fuer-dich:ich'); return v === 'a' || v === 'b' ? v : ''; } catch { return ''; } };
+const andereNr = () => (ichNr() === 'a' ? 'b' : ichNr() === 'b' ? 'a' : '');
+const partner = () => (andereNr() && S.paar[andereNr()].trim()) || S.settings.name.trim();
+const wuenscheVonPartner = () => S.wishes.filter(w => w.von === andereNr() && !w.done);
 
 function daysUntil(month, day) {
   const now = new Date(); const t0 = dayNum(dateStr(now));
@@ -346,6 +356,16 @@ function viewIdeen() {
       `<button aria-pressed="${ui.dir === k}" data-act="dir" data-v="${k}"><span class="e">${d.icon}</span>${d.label}</button>`).join('')}</div>
     <p class="hint" style="margin:8px 2px 16px">${DIRECTIONS[ui.dir].sub}</p>`;
 
+  if (ichNr()) {
+    const fremd = wuenscheVonPartner(), eigen = S.wishes.filter(w => w.von === ichNr());
+    h += `<section class="card wishes" style="padding:14px 16px"><b>🎁 Wünsche von ${esc(partner() || 'deinem Schatz')}</b>
+      ${fremd.length ? `<ul class="list" style="margin-top:8px">${fremd.map(w => `<li class="item"><div class="meta"><span>${fmtDate(w.created)}</span></div><p>${esc(w.text)}</p>
+        <div class="row"><button class="pill give" data-act="wish-give" data-id="${esc(w.id)}">🎁 Verschenkt</button><button class="pill" data-act="wish-hide" data-id="${esc(w.id)}">Ausblenden</button></div></li>`).join('')}</ul>`
+        : `<p class="hint" style="margin:6px 0 0">Noch nichts eingetragen. Neue Wünsche erscheinen hier, sobald ${esc(partner() || 'dein Schatz')} sie einträgt.</p>`}</section>
+      <section class="card wishes" style="padding:14px 16px"><div class="head" style="display:flex;justify-content:space-between;align-items:center"><b>Meine Wünsche</b><button class="btn secondary small" data-act="wish-add">＋ Wunsch</button></div>
+      ${eigen.length ? `<ul class="list" style="margin-top:8px">${eigen.map(w => `<li class="item"><div class="meta"><span>${fmtDate(w.created)}${w.done ? ' · erfüllt' : ''}</span><button class="icon-btn" data-act="wish-del" data-id="${esc(w.id)}" aria-label="Löschen">🗑️</button></div><p>${esc(w.text)}</p></li>`).join('')}</ul>`
+        : `<p class="hint" style="margin:6px 0 0">${esc(partner() || 'Dein Schatz')} sieht diese Wünsche als Vorschläge bei den Ideen.</p>`}</section>`;
+  }
   const wurf = ui.zufall && IDEAS.find(i => i.id === ui.zufall && i.o.includes(ui.occ));
   if (wurf) h += `<div class="card" role="status" style="padding:16px"><small class="hint">Vorschlag für dich</small><h3 style="margin:4px 0">${esc(wurf.t)}</h3><p style="margin:0">${esc(wurf.x)}</p></div>`;
   if (bads.length) h += `<div class="card" style="padding:14px 16px"><b>Besser nicht:</b><div class="hint">${bads.map(b => esc(b.text)).join(' · ')}</div></div>`;
@@ -399,6 +419,13 @@ function viewMehr() {
     <label class="label" for="set-bd">Geburtstag deines Schatzes (für den Countdown)</label>
     <input type="date" id="set-bd" value="${esc(s.birthday)}">
   </section>
+  <section class="card"><h2>Als Paar</h2>
+    <p class="hint" style="margin:0 0 8px">Für zwei Geräte in derselben Gruppe (🔑 oben rechts). Jeder trägt eigene Wünsche ein, der andere sieht sie bei den Ideen als Vorschläge. Wähle, wer dieses Gerät benutzt.</p>
+    <label class="label" for="paar-a">Name Person 1</label><input type="text" id="paar-a" value="${esc(S.paar.a)}" maxlength="40" autocomplete="off" autocapitalize="words">
+    <label class="label" for="paar-b">Name Person 2</label><input type="text" id="paar-b" value="${esc(S.paar.b)}" maxlength="40" autocomplete="off" autocapitalize="words">
+    <span class="label">Dieses Gerät gehört</span>
+    <div class="seg three" role="group" aria-label="Wer bin ich"><button aria-pressed="${ichNr() === 'a'}" data-act="ich" data-v="a">Person 1</button><button aria-pressed="${ichNr() === 'b'}" data-act="ich" data-v="b">Person 2</button><button aria-pressed="${ichNr() === ''}" data-act="ich" data-v="">Allein</button></div>
+  </section>
   <section class="card"><h2>Backup</h2>
     <p class="hint">Alle Daten liegen nur in diesem Browser. Sichere sie regelmäßig – besonders vor einem Gerätewechsel. Nur wenn du „Erinnerungen aufs Handy“ aktivierst, merkt sich der Server pro Gerät, ob die Tagesaufgabe heute erledigt ist (ja oder nein). Aufgaben, Notizen und Vorlieben gehen nie an den Server.</p>
     <p class="hint">${s.lastExport ? `Letztes Backup: ${fmtDate(s.lastExport)}` : 'Noch kein Backup erstellt.'}${stale ? ' <b style="color:var(--accent)">⚠︎ Zeit für ein neues.</b>' : ''}</p>
@@ -411,7 +438,7 @@ function viewMehr() {
   <section class="card"><h2>Zurücksetzen</h2>
     <div class="stack"><button class="btn danger" data-act="reset-tasks">Aufgaben-Fortschritt zurücksetzen</button>
     <button class="btn danger" data-act="reset-all">Alle Daten löschen</button></div></section>
-  <p class="hint" style="text-align:center">Für dich · Version 1.2${memoryOnly ? '<br><b>Achtung: Speichern im Browser ist blockiert.</b>' : ''}</p>`;
+  <p class="hint" style="text-align:center">Für dich · Version 1.3${memoryOnly ? '<br><b>Achtung: Speichern im Browser ist blockiert.</b>' : ''}</p>`;
 }
 
 /* ---------- Rendering ---------- */
@@ -515,12 +542,32 @@ function openPrefSheet(id) {
   setTimeout(() => $('#pref-text').focus(), 120);
 }
 
+/* ---------- Wünsche (Paar) ---------- */
+function openWishSheet() {
+  lastFocus = document.activeElement;
+  $('#sheet-root').innerHTML = `<div class="backdrop" data-act="close-sheet"><div class="sheet" role="dialog" aria-modal="true" aria-label="Wunsch eintragen">
+    <div class="grab"></div><h2>Neuer Wunsch</h2>
+    <label class="label" for="wish-text">Was wünschst du dir?</label>
+    <input type="text" id="wish-text" maxlength="200" autocomplete="off" placeholder="z. B. Wanderschuhe, ein Abend zu zweit …">
+    <div class="stack" style="margin-top:16px"><button class="btn" id="wish-save">Speichern</button></div></div></div>`;
+  $('.sheet').addEventListener('click', e => e.stopPropagation());
+  $('#wish-save').onclick = () => {
+    const text = $('#wish-text').value.trim();
+    if (!text) { $('#wish-text').focus(); toast('Bitte etwas eintragen.'); return; }
+    S.wishes.push({ id: uid(), von: ichNr(), text, created: dateStr(), done: false });
+    save(); closeSheet(); render(true); toast('Gespeichert');
+  };
+  $('#wish-text').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('#wish-save').click(); } });
+  setTimeout(() => $('#wish-text').focus(), 120);
+}
+
 /* ---------- Neuigkeiten ---------- */
 function showNews() {
   if (S.settings.seenNews === NEWS_ID) return;
   $('#sheet-root').innerHTML = `<div class="backdrop"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="news-title">
     <div class="grab"></div><h2 id="news-title">✨ Neu in „Für dich“</h2>
     <ul class="news">
+      <li><b>Als Paar:</b> Unter „Mehr“ wählst du, wer dieses Gerät benutzt. Jeder trägt unter „Ideen“ eigene Wünsche ein, der andere sieht sie als Vorschläge. Beide Geräte brauchen dieselbe Gruppe (🔑 oben).</li>
       <li><b>Überrasch mich:</b> Unter „Ideen“ zieht ein Tipp eine zufällige Geschenkidee für den gewählten Anlass.</li>
       <li><b>Unsere Tage:</b> Jahrestag, Kennenlerntag oder ein eigener Termin, unter „Heute“ mit Countdown. Auf Wunsch erinnert dich dein Kalender eine Woche vorher.</li>
       <li><b>Schon verschenkt:</b> Unter „Ideen“ festhalten, was du wann verschenkt hast und wie es ankam. Verschenkte Ideen rutschen nach hinten.</li>
@@ -613,6 +660,17 @@ document.addEventListener('click', e => {
       if (added) ui.popFav = id;
       save(); render(true); if (added) toast('Gemerkt'); break;
     }
+    case 'ich': try { if (v) localStorage.setItem('fuer-dich:ich', v); else localStorage.removeItem('fuer-dich:ich'); } catch {} render(true); toast(v ? 'Gespeichert' : 'Allein-Modus'); break;
+    case 'wish-add': openWishSheet(); break;
+    case 'wish-del': {
+      const w = S.wishes.find(x => x.id === el.dataset.id); if (!w || !confirm('Diesen Wunsch löschen?')) break;
+      S.wishes = S.wishes.filter(x => x.id !== w.id); save(); render(true); toast('Wunsch gelöscht'); break;
+    }
+    case 'wish-hide': { const w = S.wishes.find(x => x.id === el.dataset.id); if (w) { w.done = true; save(); render(true); toast('Ausgeblendet'); } break; }
+    case 'wish-give': {
+      const w = S.wishes.find(x => x.id === el.dataset.id); if (!w) break;
+      openGiftSheet(null, { t: w.text }); w.done = true; save(); break;
+    }
     case 'export': doExport(); break;
     case 'import': $('#import-file').click(); break;
     case 'reset-tasks':
@@ -632,10 +690,17 @@ document.addEventListener('change', e => {
   if (e.target.id === 'set-bd') { S.settings.birthday = e.target.value; save(); toast('Gespeichert'); }
 });
 document.addEventListener('input', e => {
+  if (e.target.id === 'paar-a' || e.target.id === 'paar-b') { S.paar[e.target.id.slice(-1)] = e.target.value.slice(0, 40); save(); }
   if (e.target.id === 'set-name') { S.settings.name = e.target.value.slice(0, 40); save(); }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'set-name') { e.target.blur(); toast('Gespeichert'); } });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
+// Als Paar: beim Zurückkehren zur App den neuesten Gruppenstand holen (gruppe.js holt ihn beim Start), damit Wünsche des anderen ankommen.
+const GELADEN = Date.now();
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && ichNr() && Date.now() - GELADEN > 45000 && !$('.sheet') && document.activeElement?.tagName !== 'INPUT'
+    && localStorage.getItem('gruppe.fuerdich.aktiv') && localStorage.getItem('gruppe.fuerdich.offen') !== '1') { location.reload(); return; }
+});
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && !$('.sheet') && document.activeElement?.tagName !== 'INPUT') render(true);
 });
