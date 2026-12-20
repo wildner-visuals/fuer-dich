@@ -140,6 +140,32 @@
   };
 
   // ---- Oberfläche ----
+  // data-modus="konto": Einzel-App (man arbeitet meist allein), Wortlaut „Account“. Sonst Gruppen-App (Zusammenarbeit), Wortlaut „Gruppe“.
+  // Technisch ist beides dasselbe: ein Code, unter dem der Stand in der Datenbank liegt und auf jedem Gerät geholt werden kann.
+  const KONTO = s.dataset.modus === 'konto';
+  const W = KONTO ? {
+    knopf: '🔑 Account', aria: 'Account und Account-Code',
+    aktiv: 'Aktiver Account', liste: 'Deine Accounts auf diesem Gerät', neu: 'Neuen Account erstellen',
+    neuNeu: 'Neuer Account erstellen', platz: 'Name, z. B. dein Vorname', leer: 'Noch kein Account auf diesem Gerät.',
+    startLeer: 'Der neue Account startet leer.', uebernehmen: 'Der Stand auf diesem Gerät wird in den neuen Account übernommen.',
+    anlegen: 'Account erstellen', beitreten: 'Mit Account-Code anmelden', beitrittTitel: 'Mit Account-Code anmelden', austreten: 'Abmelden',
+    bestaetigung: (n) => 'Account „' + n + '“ von diesem Gerät abmelden? Der Account bleibt gespeichert, du kommst mit dem Account-Code wieder hinein.',
+    namePflicht: 'Bitte einen Namen eingeben.', codePflicht: 'Bitte den Account-Code eingeben.', codeFalsch: 'Der Account-Code stimmt nicht.',
+    torText: 'Diese App speichert deine Sachen in deinem eigenen Account. Erstelle einen Account oder melde dich mit deinem Account-Code an, um auf jedem Gerät weiterzumachen.',
+    torName: 'Name deines Accounts', angelegt: 'Account erstellt', angelegtText: 'Notiere dir diesen Account-Code. Damit meldest du dich auf anderen Geräten an.',
+    anlegenFehler: 'Der Account konnte nicht erstellt werden. Ist das Netz da?', beitrittFehler: 'Der Account-Code stimmt nicht oder das Netz fehlt.'
+  } : {
+    knopf: '🔑 Code', aria: 'Gruppen und Gruppencode',
+    aktiv: 'Aktive Gruppe', liste: 'Deine Gruppen auf diesem Gerät', neu: 'Neue Gruppe anlegen',
+    platz: 'Name, z. B. Urlaub Juli', leer: 'Noch keine Gruppe auf diesem Gerät.',
+    startLeer: 'Die neue Gruppe startet leer.', uebernehmen: 'Der Stand auf diesem Gerät wird in die neue Gruppe übernommen.',
+    anlegen: 'Neue Gruppe anlegen', beitreten: 'Gruppe beitreten', beitrittTitel: 'Gruppe beitreten', austreten: 'Austreten',
+    bestaetigung: (n) => 'Gruppe „' + n + '“ von diesem Gerät entfernen? Die Gruppe bleibt für die anderen bestehen.',
+    namePflicht: 'Bitte einen Namen eingeben.', codePflicht: 'Bitte den Gruppencode eingeben.', codeFalsch: 'Der Gruppencode stimmt nicht.',
+    torText: 'Diese App gehört zu einer Gruppe. Lege eine neue Gruppe an oder tritt mit einem Gruppencode bei.',
+    torName: 'Name der Gruppe', angelegt: 'Gruppe angelegt', angelegtText: 'Notiere dir diesen Code. Damit treten andere Geräte bei.',
+    anlegenFehler: 'Die Gruppe konnte nicht angelegt werden. Ist das Netz da?', beitrittFehler: 'Der Gruppencode stimmt nicht oder das Netz fehlt.'
+  };
   const stil = document.createElement('style');
   stil.textContent = '#gruppe-tor{position:fixed;inset:0;z-index:99999;background:#111;color:#f5f5f5;font:16px -apple-system,system-ui,sans-serif;display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box}' +
     '.gruppe-karte{width:100%;max-width:360px;display:grid;gap:12px;background:#1c1f2e;color:#f5f5f5;padding:20px;border-radius:16px;font:15px -apple-system,system-ui,sans-serif;max-height:90vh;overflow:auto;box-sizing:border-box}' +
@@ -180,24 +206,24 @@
       const ist = g.code === aktivCode();
       return '<div class="zeile"><div class="na">' + esc(g.name) + '<small>' + esc(g.code) + (ist ? ' · aktiv' : '') + '</small></div>' +
         (ist ? '' : '<button data-aktion="wechseln" data-code="' + esc(g.code) + '">Wechseln</button>') +
-        '<button class="zart" data-aktion="austreten" data-code="' + esc(g.code) + '">Austreten</button></div>';
+        '<button class="zart" data-aktion="austreten" data-code="' + esc(g.code) + '">' + W.austreten + '</button></div>';
     }).join('');
     return '<h2>' + esc(NAME) + '</h2>' +
-      (a ? '<p>Aktive Gruppe: <b>' + esc(a.name) + '</b></p><div class="code-gross">' + esc(a.code) + '</div>' : '<p>Noch keine Gruppe auf diesem Gerät.</p>') +
-      (zeilen ? '<h3>Deine Gruppen auf diesem Gerät</h3>' + zeilen : '') +
-      '<h3>Neue Gruppe anlegen</h3>' +
-      '<input id="g-name" placeholder="Name, z. B. Urlaub Juli" maxlength="40" autocomplete="off">' +
-      '<p>' + (l.length ? 'Die neue Gruppe startet leer.' : 'Der Stand auf diesem Gerät wird in die neue Gruppe übernommen.') + '</p>' +
-      '<button data-aktion="anlegen">Neue Gruppe anlegen</button>' +
-      '<h3>Gruppe beitreten</h3>' +
+      (a ? '<p>' + W.aktiv + ': <b>' + esc(a.name) + '</b></p><div class="code-gross">' + esc(a.code) + '</div>' : '<p>' + W.leer + '</p>') +
+      (zeilen ? '<h3>' + W.liste + '</h3>' + zeilen : '') +
+      '<h3>' + W.neu + '</h3>' +
+      '<input id="g-name" placeholder="' + W.platz + '" maxlength="40" autocomplete="off">' +
+      '<p>' + (l.length ? W.startLeer : W.uebernehmen) + '</p>' +
+      '<button data-aktion="anlegen">' + W.anlegen + '</button>' +
+      '<h3>' + W.beitrittTitel + '</h3>' +
       '<input id="g-code" class="code" placeholder="ABCD-EFGH" autocomplete="off" spellcheck="false">' +
-      '<button data-aktion="beitreten">Gruppe beitreten</button>' +
+      '<button data-aktion="beitreten">' + W.beitreten + '</button>' +
       '<div class="fehler" id="g-fehler">' + esc(fehlerText || '') + '</div>' +
       '<button class="zart" data-aktion="zu">Schließen</button>';
   };
   const verdrahte = (el) => {
     const fehler = (t) => { const f = el.querySelector('#g-fehler'); if (f) f.textContent = t; };
-    const meldung = (e) => (e && e.message && e.message !== 'fehler' ? e.message : 'Das hat gerade nicht geklappt. Ist das Netz da?');
+    const meldung = (e) => (e && e.message === 'Der Gruppencode stimmt nicht.' ? W.codeFalsch : e && e.message && e.message !== 'fehler' ? e.message : 'Das hat gerade nicht geklappt. Ist das Netz da?');
     el.querySelectorAll('[data-aktion]').forEach((b) => {
       b.onclick = () => {
         const aktion = b.dataset.aktion, code = b.dataset.code;
@@ -205,18 +231,18 @@
           if (aktion === 'zu') return el.remove();
           if (aktion === 'anlegen') {
             const name = el.querySelector('#g-name').value.trim();
-            if (!name) return fehler('Bitte einen Namen eingeben.');
+            if (!name) return fehler(W.namePflicht);
             anlegen(name); return location.reload();
           }
           if (aktion === 'beitreten') {
             const c = el.querySelector('#g-code').value.trim().toUpperCase();
-            if (!c) return fehler('Bitte den Gruppencode eingeben.');
+            if (!c) return fehler(W.codePflicht);
             beitreten(c); return location.reload();
           }
           if (aktion === 'wechseln') { wechseln(code); return location.reload(); }
           if (aktion === 'austreten') {
             const g = liste().find((x) => x.code === code);
-            if (!window.confirm('Gruppe „' + (g ? g.name : code) + '“ von diesem Gerät entfernen? Die Gruppe bleibt für die anderen bestehen.')) return;
+            if (!window.confirm(W.bestaetigung(g ? g.name : code))) return;
             austreten(code); return location.reload();
           }
         } catch (e) { fehler(meldung(e)); }
@@ -227,37 +253,37 @@
   // Gerät ohne Gruppe: das Tor.
   const torOhneGruppe = () => {
     const el = tor('<h2>' + esc(NAME) + '</h2>' +
-      '<p>Diese App gehört zu einer Gruppe. Lege eine neue Gruppe an oder tritt mit einem Gruppencode bei.</p>' +
-      '<input id="g-name" placeholder="Name der Gruppe" maxlength="40" autocomplete="off">' +
-      '<button data-aktion="anlegen">Neue Gruppe anlegen</button>' +
+      '<p>' + W.torText + '</p>' +
+      '<input id="g-name" placeholder="' + W.torName + '" maxlength="40" autocomplete="off">' +
+      '<button data-aktion="anlegen">' + W.anlegen + '</button>' +
       '<p>oder</p>' +
       '<input id="g-code" class="code" placeholder="ABCD-EFGH" autocomplete="off" spellcheck="false">' +
-      '<button data-aktion="beitreten">Gruppe beitreten</button>' +
+      '<button data-aktion="beitreten">' + W.beitreten + '</button>' +
       '<div class="fehler" id="g-fehler"></div>', 'gruppe-tor');
     const fehler = (t) => { el.querySelector('#g-fehler').textContent = t; };
     el.querySelector('[data-aktion="anlegen"]').onclick = () => {
       const name = el.querySelector('#g-name').value.trim();
-      if (!name) return fehler('Bitte einen Namen eingeben.');
+      if (!name) return fehler(W.namePflicht);
       try {
         const code = anlegen(name);
-        el.querySelector('.gruppe-karte').innerHTML = '<h2>Gruppe angelegt</h2><p>Notiere dir diesen Code. Damit treten andere Geräte bei.</p>' +
+        el.querySelector('.gruppe-karte').innerHTML = '<h2>' + W.angelegt + '</h2><p>' + W.angelegtText + '</p>' +
           '<div class="code-gross">' + esc(code) + '</div><button id="g-weiter">Weiter</button>';
         el.querySelector('#g-weiter').onclick = () => location.reload();
-      } catch (e) { fehler('Die Gruppe konnte nicht angelegt werden. Ist das Netz da?'); }
+      } catch (e) { fehler(W.anlegenFehler); }
     };
     el.querySelector('[data-aktion="beitreten"]').onclick = () => {
       const code = el.querySelector('#g-code').value.trim().toUpperCase();
-      if (!code) return fehler('Bitte den Gruppencode eingeben.');
+      if (!code) return fehler(W.codePflicht);
       try { beitreten(code); location.reload(); }
-      catch (e) { fehler(e.message === 'Der Gruppencode stimmt nicht.' ? e.message : 'Der Gruppencode stimmt nicht oder das Netz fehlt.'); }
+      catch (e) { fehler(e.message === 'Der Gruppencode stimmt nicht.' ? W.codeFalsch : W.beitrittFehler); }
     };
   };
 
   const knopf = () => {
     const b = document.createElement('button');
     b.id = 'gruppe-code-knopf';
-    b.textContent = '🔑 Code';
-    b.setAttribute('aria-label', 'Gruppen und Gruppencode');
+    b.textContent = W.knopf;
+    b.setAttribute('aria-label', W.aria);
     b.onclick = fenster;
     document.body.appendChild(b);
   };
