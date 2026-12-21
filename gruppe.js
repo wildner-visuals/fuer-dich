@@ -167,14 +167,28 @@
     anlegenFehler: 'Die Gruppe konnte nicht angelegt werden. Ist das Netz da?', beitrittFehler: 'Der Gruppencode stimmt nicht oder das Netz fehlt.'
   };
   const stil = document.createElement('style');
-  stil.textContent = '#gruppe-tor{position:fixed;inset:0;z-index:99999;background:#111;color:#f5f5f5;font:16px -apple-system,system-ui,sans-serif;display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box}' +
+  // Jede App bekommt am Tor ihre eigene Farbe (theme-color der Seite)
+  const FARBE = (document.querySelector('meta[name="theme-color"]') || {}).content || '#3b4a6b';
+  stil.textContent = ':root{--tor:' + FARBE + '}' +
+    '#gruppe-tor{position:fixed;inset:0;z-index:99999;background:radial-gradient(120% 70% at 50% 0%,color-mix(in srgb,var(--tor) 62%,#10131c),transparent 70%),#0c0e14;color:#f5f5f5;font:16px -apple-system,system-ui,sans-serif;display:flex;padding:calc(env(safe-area-inset-top,0px) + 20px) 20px calc(env(safe-area-inset-bottom,0px) + 20px);overflow:auto;box-sizing:border-box}' +
+    '#gruppe-tor .gruppe-karte{margin:auto;max-height:none;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:24px;padding:26px 22px;box-shadow:0 24px 60px rgba(0,0,0,.45);text-align:center;animation:tor-rein .35s ease-out}' +
+    '#gruppe-tor h2{font-size:24px;letter-spacing:-.3px}' +
+    '#gruppe-tor p{font-size:14px}' +
+    '#gruppe-tor input{text-align:center}' +
+    '.tor-symbol{width:76px;height:76px;border-radius:20px;margin:0 auto 2px;box-shadow:0 10px 26px color-mix(in srgb,var(--tor) 55%,rgba(0,0,0,.6))}' +
+    '.tor-oder{display:flex;align-items:center;gap:10px;font-size:12px;opacity:.55;text-transform:uppercase;letter-spacing:1px}' +
+    '.tor-oder::before,.tor-oder::after{content:"";flex:1;height:1px;background:currentColor;opacity:.4}' +
+    '@keyframes tor-rein{from{opacity:0;transform:translateY(12px)}}' +
+    '@media (prefers-reduced-motion:reduce){#gruppe-tor .gruppe-karte{animation:none}}' +
     '.gruppe-karte{width:100%;max-width:360px;display:grid;gap:12px;background:#1c1f2e;color:#f5f5f5;padding:20px;border-radius:16px;font:15px -apple-system,system-ui,sans-serif;max-height:90vh;overflow:auto;box-sizing:border-box}' +
     '.gruppe-karte h2{margin:0;font-size:20px}' +
     '.gruppe-karte h3{margin:6px 0 0;font-size:14px;opacity:.7;font-weight:600}' +
     '.gruppe-karte p{margin:0;opacity:.8;font-size:13px;line-height:1.4}' +
     '.gruppe-karte input{font:inherit;padding:11px;border-radius:10px;border:1px solid #444;background:#111;color:inherit;width:100%;box-sizing:border-box}' +
     '.gruppe-karte input.code{text-transform:uppercase}' +
-    '.gruppe-karte button{font:inherit;padding:11px;border-radius:10px;border:0;background:#f5f5f5;color:#111;font-weight:600;width:100%}' +
+    '.gruppe-karte button{font:inherit;min-height:46px;padding:11px;border-radius:12px;border:0;background:color-mix(in srgb,var(--tor) 28%,#fff);color:#10131c;font-weight:650;width:100%;cursor:pointer;transition:transform .08s,filter .15s}' +
+    '.gruppe-karte button:active{transform:scale(.97)}' +
+    '.gruppe-karte input:focus-visible,.gruppe-karte button:focus-visible{outline:2px solid color-mix(in srgb,var(--tor) 40%,#fff);outline-offset:2px}' +
     '.gruppe-karte button.zart{background:transparent;color:#f5f5f5;border:1px solid #555;font-weight:500}' +
     '.gruppe-karte .zeile{display:flex;align-items:center;gap:8px;padding:10px;border:1px solid #333;border-radius:10px}' +
     '.gruppe-karte .zeile .na{flex:1;min-width:0}' +
@@ -182,7 +196,7 @@
     '.gruppe-karte .zeile button{width:auto;padding:7px 10px;font-size:13px}' +
     '.gruppe-karte .code-gross{font-size:26px;letter-spacing:2px;text-align:center;font-weight:700;padding:12px;border:1px dashed #888;border-radius:10px;user-select:all}' +
     '.gruppe-karte .fehler{color:#ff8a8a;font-size:13px;min-height:1em}' +
-    '#gruppe-code-knopf{position:fixed;top:calc(env(safe-area-inset-top,0px) + 48px);right:8px;z-index:9000;font:600 13px -apple-system,system-ui,sans-serif;padding:6px 10px;border-radius:999px;border:1px solid rgba(128,128,128,.5);background:rgba(20,20,20,.75);color:#f5f5f5;opacity:.85}' +
+    '#gruppe-code-knopf{position:absolute;top:calc(env(safe-area-inset-top,0px) + 48px);right:8px;z-index:9000;font:600 13px -apple-system,system-ui,sans-serif;padding:6px 10px;border-radius:999px;border:1px solid rgba(128,128,128,.5);background:rgba(20,20,20,.75);color:#f5f5f5;opacity:.85}' +
     '#gruppe-fenster{position:fixed;inset:0;z-index:99998;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:20px;box-sizing:border-box}';
   document.head.appendChild(stil);
 
@@ -252,14 +266,14 @@
 
   // Gerät ohne Gruppe: das Tor.
   const torOhneGruppe = () => {
-    const el = tor('<h2>' + esc(NAME) + '</h2>' +
+    const el = tor('<img class="tor-symbol" src="icons/icon-192.png" alt="" onerror="this.remove()"><h2>' + esc(NAME) + '</h2>' +
       '<p>' + W.torText + '</p>' +
       '<input id="g-name" placeholder="' + W.torName + '" maxlength="40" autocomplete="off">' +
       '<button data-aktion="anlegen">' + W.anlegen + '</button>' +
-      '<p>oder</p>' +
+      '<div class="tor-oder">oder</div>' +
       '<input id="g-code" class="code" placeholder="ABCD-EFGH" autocomplete="off" spellcheck="false">' +
-      '<button data-aktion="beitreten">' + W.beitreten + '</button>' +
-      '<div class="fehler" id="g-fehler"></div>', 'gruppe-tor');
+      '<button class="zart" data-aktion="beitreten">' + W.beitreten + '</button>' +
+      '<div class="fehler" id="g-fehler" role="alert"></div>', 'gruppe-tor');
     const fehler = (t) => { el.querySelector('#g-fehler').textContent = t; };
     el.querySelector('[data-aktion="anlegen"]').onclick = () => {
       const name = el.querySelector('#g-name').value.trim();

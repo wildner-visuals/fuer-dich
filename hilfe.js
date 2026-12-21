@@ -35,7 +35,7 @@
   }
 
   const css = `
-.hh-btn{position:fixed;right:max(14px,env(safe-area-inset-right));top:calc(12px + env(safe-area-inset-top));z-index:45;height:30px;padding:0 12px;border-radius:15px;white-space:nowrap;border:1px solid ${LINE};background:${SURFACE};color:${MUTED};font:600 13px/1 ${FONT};letter-spacing:.02em;opacity:.85;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,.12)}
+.hh-btn{position:absolute;right:max(14px,env(safe-area-inset-right));top:calc(12px + env(safe-area-inset-top));z-index:45;height:30px;padding:0 12px;border-radius:15px;white-space:nowrap;border:1px solid ${LINE};background:${SURFACE};color:${MUTED};font:600 13px/1 ${FONT};letter-spacing:.02em;opacity:.85;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,.12)}
 .hh-btn::after{content:'';position:absolute;inset:-8px -6px}
 .hh-btn:active{transform:scale(.95)}
 .hh-btn{transition:opacity .2s,transform .2s}
