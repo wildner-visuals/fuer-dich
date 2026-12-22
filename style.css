@@ -231,6 +231,7 @@ main{padding-bottom:calc(var(--tab-h) + env(safe-area-inset-bottom) + 84px)}
 .nah{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;border-color:var(--accent)}
 .nah b,.nah span{display:block;overflow-wrap:anywhere}.nah span{color:var(--muted);font-size:14px}.nah>div{min-width:0}
 .nah .btn{flex:none}
+.row>.pill{flex:1 1 0;min-width:0;padding:0 8px}
 .seg.three{grid-template-columns:repeat(3,minmax(0,1fr))}
 @media(max-width:340px){.seg.three button{font-size:13px;padding-inline:2px}}
 
