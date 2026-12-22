@@ -197,6 +197,7 @@
     '.gruppe-karte .code-gross{font-size:26px;letter-spacing:2px;text-align:center;font-weight:700;padding:12px;border:1px dashed #888;border-radius:10px;user-select:all}' +
     '.gruppe-karte .fehler{color:#ff8a8a;font-size:13px;min-height:1em}' +
     '#gruppe-code-knopf{position:absolute;top:calc(env(safe-area-inset-top,0px) + 48px);right:8px;z-index:9000;font:600 13px -apple-system,system-ui,sans-serif;padding:6px 10px;border-radius:999px;border:1px solid rgba(128,128,128,.5);background:rgba(20,20,20,.75);color:#f5f5f5;opacity:.85}' +
+    '#gruppe-code-knopf::after{content:"";position:absolute;inset:-5px -4px}' +
     '#gruppe-fenster{position:fixed;inset:0;z-index:99998;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:20px;box-sizing:border-box}';
   document.head.appendChild(stil);
 
