@@ -225,6 +225,15 @@ main{padding-bottom:calc(var(--tab-h) + env(safe-area-inset-bottom) + 84px)}
 .gift button{display:flex;align-items:center;gap:12px;width:100%;min-height:64px;padding:10px 16px;border:0;background:none;color:inherit;font:inherit;text-align:left}
 .gift .e{font-size:22px}
 
+/* 22.12.: Doppeltippen, Tippflächen, naher Tag */
+#sheet-root .backdrop.closing{pointer-events:none}
+.pill{min-height:44px}
+.nah{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;border-color:var(--accent)}
+.nah b,.nah span{display:block;overflow-wrap:anywhere}.nah span{color:var(--muted);font-size:14px}.nah>div{min-width:0}
+.nah .btn{flex:none}
+.seg.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:340px){.seg.three button{font-size:13px;padding-inline:2px}}
+
 /* ---------- Feinschliff 21.12. ---------- */
 h1, h2, h3 { text-wrap: balance; }
 p, li { text-wrap: pretty; }

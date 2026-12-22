@@ -5,7 +5,7 @@ const STORE_KEY = 'fuer-dich:v1';
 const APP_ID = 'fuer-dich';
 const MAX_SWAPS = 2;          // so oft darf die Tagesaufgabe pro Tag gewechselt werden
 const GOAL = 100;             // eine Runde = 100 erledigte Aufgaben
-const NEWS_ID = '2026-12-20-paar'; // neue Kennung = Hinweisfenster erscheint erneut
+const NEWS_ID = '2026-12-22-pruefung'; // neue Kennung = Hinweisfenster erscheint erneut
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -141,6 +141,7 @@ function streak() {
 
 /* ---------- UI-Zustand ---------- */
 const ui = { tab: 'heute', filter: 'alle', occ: null, dir: 'wohlfuehlen', page: 0, favs: false, history: false, fx: null, popFav: null };
+try { const t = sessionStorage.getItem('fuer-dich:tab'); if (['vorlieben', 'ideen', 'mehr'].includes(t)) ui.tab = t; } catch {}
 const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 /* Wer bin ich auf diesem Gerät? 'a' oder 'b'. Bewusst nicht im Gruppenstand, sondern nur auf diesem Gerät. */
 const ichNr = () => { try { const v = localStorage.getItem('fuer-dich:ich'); return v === 'a' || v === 'b' ? v : ''; } catch { return ''; } };
@@ -240,7 +241,7 @@ function giftsHTML() {
       return `${kopf}<li class="item gift"><button data-act="edit-gift" data-id="${esc(g.id)}"><span class="e">${GIFT_OCC[g.occ][0]}</span><span class="dt"><strong>${esc(g.name)}</strong><small>${GIFT_OCC[g.occ][1]} · ${new Date(g.date + 'T12:00').toLocaleDateString('de-DE', { day: 'numeric', month: 'long' })}</small></span>${g.mood ? `<span class="e" title="${GIFT_MOODS[g.mood][1]}">${GIFT_MOODS[g.mood][0]}</span>` : ''}</button></li>`;
     }).join('')}</ul>` : '<p class="hint">Halte fest, was du verschenkt hast. So schenkst du nichts doppelt und weißt, was gut ankam.</p>'}</section>`;
 }
-function openGiftSheet(id, idea) {
+function openGiftSheet(id, idea, nachSpeichern) {
   const g = id ? S.gifts.find(x => x.id === id) : null;
   let occ = g ? g.occ : idea ? ui.occ : 'so', mood = g ? g.mood : '';
   lastFocus = document.activeElement;
@@ -264,7 +265,8 @@ function openGiftSheet(id, idea) {
     const name = $('#gift-name').value.trim(), date = $('#gift-date').value;
     if (!name) { $('#gift-name').focus(); toast('Bitte eintragen, was es war.'); return; }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { toast('Bitte ein Datum wählen.'); return; }
-    if (g) Object.assign(g, { name, date, occ, mood }); else S.gifts.push({ id: uid(), name, date, occ, mood, idea: idea ? idea.id : '' });
+    if (g) Object.assign(g, { name, date, occ, mood }); else S.gifts.push({ id: uid(), name, date, occ, mood, idea: (idea && idea.id) || '' });
+    nachSpeichern?.();
     save(); closeSheet(); render(true); toast('Gespeichert');
   };
   if (g) $('#gift-del').onclick = () => {
@@ -281,14 +283,16 @@ const ABEND_FRAGEN = [
   'Was hat dir heute gutgetan?', 'Worüber hättest du gern mehr gesprochen?',
   'Welche Kleinigkeit soll ich dir öfter machen?', 'Wann hast du dich heute gesehen gefühlt?',
 ];
-function dayOfYear() { const d = new Date(); return Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 864e5); }
+function dayOfYear() { return dayNum(dateStr()) - dayNum(`${new Date().getFullYear()}-01-01`) + 1; }
 function viewHeute() {
   ensureToday();
   const td = S.tasks.today, task = taskById(td.id), g = TASK_GROUPS[task.g];
   const goal = goalProgress();
   const left = MAX_SWAPS - td.swaps;
   const recent = [...S.tasks.history].reverse().slice(0, 15);
-  let h = `<section class="card task ${td.done ? 'done' : ''}">
+  const nah = upcomingDays().filter(x => x.left <= 14)[0];
+  let h = nah ? `<section class="card nah"><div><b>${esc(nah.name)}</b><span>${nah.left === 0 ? 'ist heute' : inDays(nah.left)}</span></div><button class="btn secondary small" data-act="nah-ideen">Idee suchen</button></section>` : '';
+  h += `<section class="card task ${td.done ? 'done' : ''}">
     <span class="chip">${g.icon} ${g.label}</span>
     ${td.done ? '<div class="done-badge">✓ Erledigt – schön gemacht!</div>' : ''}
     <p class="big">${esc(task.t)}</p>
@@ -322,6 +326,7 @@ function viewHeute() {
 }
 
 function viewVorlieben() {
+  if (!S.prefs.some(p => p.cat === ui.filter)) ui.filter = 'alle';
   const f = ui.filter;
   const list = S.prefs.filter(p => f === 'alle' || p.cat === f).sort((a, b) => b.created.localeCompare(a.created) || 0);
   const used = new Set(S.prefs.map(p => p.cat));
@@ -387,7 +392,7 @@ function viewIdeen() {
   h += `<div class="row" style="margin-bottom:12px"><button class="pill" aria-pressed="${ui.favs}" data-act="toggle-favs">★ Gemerkt (${S.favs.length})</button><button class="pill" data-act="zufall">🎲 Überrasch mich</button></div>`;
   if (!shown.length) h += `<div class="empty"><span class="e">♡</span>Noch nichts gemerkt.</div>`;
   h += shown.map(({ i, hits }) => {
-    const note = hits.length ? pick(hits.slice(0, 3)) : null;
+    const note = hits.length ? hits[hits.length - 1] : null;   // jüngste passende Notiz, springt nicht beim Neuzeichnen
     const fav = S.favs.includes(i.id);
     const dirTag = ui.favs ? `<span class="chip" style="margin-bottom:8px">${DIRECTIONS[i.d].icon} ${DIRECTIONS[i.d].label}</span><br>` : '';
     return `<article class="card idea">${dirTag}<div style="display:flex;justify-content:space-between;align-items:flex-start"><h3>${esc(i.t)}</h3>
@@ -450,6 +455,7 @@ const TITLES = {
 };
 function render(keepScroll) {
   const y = window.scrollY;
+  try { sessionStorage.setItem('fuer-dich:tab', ui.tab); } catch {}
   const [t, sub] = TITLES[ui.tab]();
   $('#title').textContent = t; $('#subtitle').textContent = sub;
   const view = $('#view');
@@ -563,14 +569,14 @@ function openWishSheet() {
 
 /* ---------- Neuigkeiten ---------- */
 function showNews() {
-  if (S.settings.seenNews === NEWS_ID) return;
+  // pro Gerät merken: der Gruppenstand gilt für beide, die Neuigkeiten soll aber jede Person sehen
+  try { if (localStorage.getItem('fuer-dich:news') === NEWS_ID) return; } catch {}
   $('#sheet-root').innerHTML = `<div class="backdrop"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="news-title">
     <div class="grab"></div><h2 id="news-title">✨ Neu in „Für dich“</h2>
     <ul class="news">
-      <li><b>Als Paar:</b> Unter „Mehr“ wählst du, wer dieses Gerät benutzt. Jeder trägt unter „Ideen“ eigene Wünsche ein, der andere sieht sie als Vorschläge. Beide Geräte brauchen dieselbe Gruppe (🔑 oben).</li>
-      <li><b>Überrasch mich:</b> Unter „Ideen“ zieht ein Tipp eine zufällige Geschenkidee für den gewählten Anlass.</li>
-      <li><b>Unsere Tage:</b> Jahrestag, Kennenlerntag oder ein eigener Termin, unter „Heute“ mit Countdown. Auf Wunsch erinnert dich dein Kalender eine Woche vorher.</li>
-      <li><b>Schon verschenkt:</b> Unter „Ideen“ festhalten, was du wann verschenkt hast und wie es ankam. Verschenkte Ideen rutschen nach hinten.</li>
+      <li><b>Nichts verpassen:</b> Steht in den nächsten 14 Tagen ein Tag an, siehst du ihn oben unter „Heute“ und kommst mit einem Tipp zu den Ideen.</li>
+      <li><b>Wünsche bleiben:</b> Brichst du „Verschenkt“ bei einem Wunsch ab, verschwindet er nicht mehr.</li>
+      <li><b>Fehler behoben:</b> Doppelt tippen speichert nichts mehr doppelt, und kurz nach Mitternacht hakst du die richtige Aufgabe ab.</li>
     </ul>
     <button class="btn" data-act="close-news">Verstanden</button></div></div>`;
 }
@@ -594,7 +600,7 @@ async function doImport(file) {
     const data = JSON.parse(await file.text());
     if (!data || data.app !== APP_ID || typeof data.version !== 'number') throw new Error('format');
     const n = normalize(data);
-    if (!confirm(`Backup einspielen?\n\n${n.prefs.length} Notizen, ${n.days.length} Tage, ${n.gifts.length} Geschenke, ${n.tasks.history.length} erledigte Aufgaben.\nDeine aktuellen Daten werden ersetzt.`)) return;
+    if (!confirm(`Backup einspielen?\n\n${n.prefs.length} Notizen, ${n.days.length} Tage, ${n.gifts.length} Geschenke, ${n.tasks.history.length} erledigte Aufgaben.\nDeine aktuellen Daten werden ersetzt, auch für alle in deiner Gruppe.`)) return;
     keepTodaysSwaps(n, S); n.settings.seenNews = S.settings.seenNews;
     S = n; save(); render(true); toast('Backup eingespielt');
   } catch { toast('Das ist keine gültige Backup-Datei.'); }
@@ -617,13 +623,16 @@ document.addEventListener('click', e => {
   const act = el.dataset.act, v = el.dataset.v;
   switch (act) {
     case 'done-task': {
-      const td = S.tasks.today; td.done = true;
+      // Tag inzwischen gewechselt: erst die neue Aufgabe zeigen
+      if (S.tasks.today?.date !== dateStr()) { render(); toast('Neuer Tag, neue Aufgabe'); break; }
+      const td = S.tasks.today; if (td.done) break; td.done = true;
       if (!S.tasks.done.includes(td.id)) S.tasks.done.push(td.id);
       S.tasks.history.push({ date: td.date, id: td.id, round: Math.floor(S.tasks.history.length / GOAL) + 1 });
       save(); window.pushStatusMelden?.(true, td.date); ui.fx = 'done'; render(true);
       toast('Super – das kommt an', 'Rückgängig', undoTask); break;
     }
     case 'undo-task': undoTask(); break;
+    case 'nah-ideen': ui.tab = 'ideen'; render(); break;
     case 'share-task': {
       const txt = `Heute für uns: ${taskById(S.tasks.today.id).t}`;
       if (navigator.share) navigator.share({ text: txt }).catch(() => {});
@@ -631,7 +640,7 @@ document.addEventListener('click', e => {
       break;
     }
     case 'swap-task': swapTask(); render(true); break;
-    case 'close-news': S.settings.seenNews = NEWS_ID; save(); closeSheet(); break;
+    case 'close-news': try { localStorage.setItem('fuer-dich:news', NEWS_ID); } catch {} S.settings.seenNews = NEWS_ID; save(); closeSheet(); break;
     case 'toggle-history': ui.history = !ui.history; render(true); break;
     case 'filter': ui.filter = v; render(true); break;
     case 'add-pref': openPrefSheet(); break;
@@ -669,7 +678,7 @@ document.addEventListener('click', e => {
     case 'wish-hide': { const w = S.wishes.find(x => x.id === el.dataset.id); if (w) { w.done = true; save(); render(true); toast('Ausgeblendet'); } break; }
     case 'wish-give': {
       const w = S.wishes.find(x => x.id === el.dataset.id); if (!w) break;
-      openGiftSheet(null, { t: w.text }); w.done = true; save(); break;
+      openGiftSheet(null, { t: w.text }, () => { w.done = true; }); break;
     }
     case 'export': doExport(); break;
     case 'import': $('#import-file').click(); break;
@@ -679,7 +688,7 @@ document.addEventListener('click', e => {
         S.tasks = defaults().tasks; keepTodaysSwaps(S, prev); save(); render(true); toast('Zurückgesetzt');
       } break;
     case 'reset-all':
-      if (confirm('Wirklich ALLE Daten löschen? Das kann nicht rückgängig gemacht werden.\n\nTipp: Erst ein Backup speichern.')) {
+      if (confirm('Wirklich ALLE Daten löschen? Das kann nicht rückgängig gemacht werden und gilt auch für alle in deiner Gruppe.\n\nTipp: Erst ein Backup speichern.')) {
         const seen = S.settings.seenNews;
         S = defaults(); S.settings.seenNews = seen; save(); ui.filter = 'alle'; render(); toast('Alles gelöscht');
       } break;
@@ -698,7 +707,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet()
 // Als Paar: beim Zurückkehren zur App den neuesten Gruppenstand holen (gruppe.js holt ihn beim Start), damit Wünsche des anderen ankommen.
 const GELADEN = Date.now();
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && ichNr() && Date.now() - GELADEN > 45000 && !$('.sheet') && document.activeElement?.tagName !== 'INPUT'
+  if (document.visibilityState === 'visible' && ichNr() && ui.tab !== 'mehr' && Date.now() - GELADEN > 45000 && !$('.sheet') && document.activeElement?.tagName !== 'INPUT'
     && localStorage.getItem('gruppe.fuerdich.aktiv') && localStorage.getItem('gruppe.fuerdich.offen') !== '1') { location.reload(); return; }
 });
 document.addEventListener('visibilitychange', () => {
