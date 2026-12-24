@@ -698,8 +698,9 @@ document.addEventListener('click', e => {
         S.tasks = defaults().tasks; keepTodaysSwaps(S, prev); save(); render(true); toast('Zurückgesetzt');
       } break;
     case 'reset-all':
-      if (confirm('Wirklich ALLE Daten löschen? Das kann nicht rückgängig gemacht werden und gilt auch für alle in deiner Gruppe.\n\nTipp: Erst ein Backup speichern.')) {
+      if (confirm('Wirklich ALLE Daten löschen? Das kann nicht rückgängig gemacht werden. Die Gruppe verlässt du dabei. Gelöscht wird nur auf diesem Gerät, die anderen behalten alles.\n\nTipp: Erst ein Backup speichern.')) {
         const seen = S.settings.seenNews;
+        window.gruppeVergessen?.(); localStorage.removeItem(STORE_KEY);
         S = defaults(); S.settings.seenNews = seen; save(); ui.filter = 'alle'; render(); toast('Alles gelöscht');
       } break;
   }
