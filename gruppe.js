@@ -3,15 +3,19 @@
    <script src="gruppe.js" data-app="habit" data-key="habit.v1" data-name="Habit-Tracker"></script>
    data-app = Name der App in der Datenbank (gruppen_apps), data-key = Speicher-Schlüssel der App.
    Auf dem Gerät gibt es mehrere Gruppen; die aktive Gruppe steht im Speicher-Schlüssel der App.
-   Der Abgleich beim Start läuft vor der App, damit die App nie mit veralteten Standardwerten überschreibt. */
+   Der Abgleich beim Start läuft vor der App, damit die App nie mit veralteten Standardwerten überschreibt.
+   Vor jedem Hochladen wird der Stand der Gruppe geholt und zusammengeführt. Warum: sonst überschreibt das zuletzt speichernde Gerät die anderen. */
 (function () {
   const s = document.currentScript;
   const APP = s.dataset.app, KEY = s.dataset.key, NAME = s.dataset.name || APP;
   const URL = 'https://xgutbeabqmyvmvlgqlwu.supabase.co';
   const ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InhndXRiZWFicW15dm12bGdxbHd1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU0NTU4NzQsImV4cCI6MjExMTAzMTg3NH0.7xUAuYSlz3t0sr4G76weo1ACmIJxr2Y1sZAoR5Ya9-E';
-  const LISTE_K = 'gruppe.' + APP + '.liste', AKTIV_K = 'gruppe.' + APP + '.aktiv', OFFEN_K = 'gruppe.' + APP + '.offen', ALT_K = 'gruppe.' + APP;
+  const LISTE_K = 'gruppe.' + APP + '.liste', AKTIV_K = 'gruppe.' + APP + '.aktiv', OFFEN_K = 'gruppe.' + APP + '.offen', ALT_K = 'gruppe.' + APP, BASIS_K = 'gruppe.' + APP + '.basis', SENDUNG_K = 'gruppe.' + APP + '.sendung';
   const eingang = Storage.prototype.setItem;
   let bereit = false, fertig = false, timer = null;
+  let seite = null;      // was die laufende App im Kopf hat; der Speicher kann schon mehr enthalten (andere Geräte, Jarvis)
+  let fernStand = null;  // zuletzt gesehener Stand der Gruppe
+  let spur = [];         // Kennungen der letzten Speicherungen in der Gruppe, vom letzten holen()
 
   const lesen = (k, vorgabe) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? vorgabe : v; } catch (e) { return vorgabe; } };
   const liste = () => lesen(LISTE_K, []);
@@ -48,10 +52,103 @@
       return { funktionen: [F], heute: liste.map(x => ({ funktion: F, titel: x.name, zeit: x.t + 'T08:00:00', details: bis(x.t) === 0 ? 'heute' : 'in ' + bis(x.t) + ' Tagen' })) };
     } catch (e) { return {}; }
   };
+  // ---- Zusammenführen: Anfang (gleicher Block in gruppe.js aller Gruppen-Apps und in Jarvis/heute-apps.js, nur gemeinsam ändern) ----
+  // Drei Stände: basis = zuletzt gemeinsamer Stand, lokal = dieses Gerät, fern = Gruppe. Jede Seite behält ihre Änderungen, auch Löschungen.
+  // Haben beide dasselbe Feld geändert, gilt dieses Gerät; gelöscht gegen geändert: das Geänderte bleibt.
+  // Lange Texte (Fotos) werden beim Vergleich durch einen Prüfwert ersetzt, damit die gemerkte Basis klein bleibt.
+  const pruefwert = (t) => {
+    let a = 0xdeadbeef, b = 0x41c6ce57;
+    for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
+    return '\u0001' + t.length + '.' + (a >>> 0).toString(36) + '.' + (b >>> 0).toString(36);
+  };
+  const zerlegen = (roh, lang) => {
+    if (roh == null) return undefined;
+    try { return JSON.parse(roh, (k, v) => { if (typeof v !== 'string' || v.length <= 300) return v; const p = pruefwert(v); lang.set(p, v); return p; }); } catch (e) { return undefined; }
+  };
+  const mischen = (basis, lokal, fern) => {
+    if (lokal === fern) return lokal;
+    const lang = new Map(), texte = new WeakMap();
+    const obj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+    const S = (v) => { // Text zum Vergleichen, unabhängig von der Reihenfolge der Felder
+      if (v === undefined) return '';
+      if (v === null || typeof v !== 'object') return JSON.stringify(v);
+      let t = texte.get(v);
+      if (!t) { t = Array.isArray(v) ? '[' + v.map(S).join() + ']' : '{' + Object.keys(v).sort().map((k) => JSON.stringify(k) + ':' + S(v[k])).join() + '}'; texte.set(v, t); }
+      return t;
+    };
+    const eins = (b, l, f) => {
+      const sb = S(b), sl = S(l), sf = S(f);
+      if (sl === sf || sf === sb) return l;
+      if (sl === sb) return f;
+      if (l === undefined) return f;
+      if (f === undefined) return l;
+      if (Array.isArray(l) && Array.isArray(f)) return listen(Array.isArray(b) ? b : [], l, f);
+      if (obj(l) && obj(f)) {
+        const alt = obj(b) ? b : {}, neu = {};
+        new Set([...Object.keys(f), ...Object.keys(l)]).forEach((k) => { const v = eins(alt[k], l[k], f[k]); if (v !== undefined) neu[k] = v; });
+        return neu;
+      }
+      if (b === undefined && typeof l === 'boolean' && typeof f === 'boolean') return l || f; // auf beiden neu: Haken bleibt
+      return l;
+    };
+    const listen = (b, l, f) => {
+      // Einträge erkennen: am ersten Feld, das in allen drei Listen eindeutig ist, sonst am ganzen Inhalt
+      const alle = [b, l, f];
+      const feld = alle.every((a) => a.every(obj)) && ['id', 't', 'verfall', 'name'].find((n) => alle.every((a) => a.every((x) => x[n] != null) && new Set(a.map((x) => String(x[n]))).size === a.length));
+      const karte = (a) => {
+        const zahl = {}, m = new Map();
+        a.forEach((x) => { const s = feld ? String(x[feld]) : S(x); if (!feld) zahl[s] = (zahl[s] || 0) + 1; m.set(feld ? s : s + '#' + zahl[s], x); });
+        return m;
+      };
+      const mb = karte(b), ml = karte(l), mf = karte(f);
+      const kl = [...ml.keys()], kf = [...mf.keys()], kb = [...mb.keys()];
+      // Reihenfolge: die eigene, wenn hier umsortiert wurde, sonst die der Gruppe; Neues der anderen Seite hinter seinen Vorgänger
+      const umsortiert = kl.filter((k) => mb.has(k)).join('\n') !== kb.filter((k) => ml.has(k)).join('\n');
+      const [haupt, neben] = umsortiert ? [kl, kf] : [kf, kl];
+      const folge = haupt.slice(), drin = new Set(haupt);
+      neben.forEach((k, i) => { if (!drin.has(k)) { folge.splice(i ? folge.indexOf(neben[i - 1]) + 1 : 0, 0, k); drin.add(k); } });
+      return folge.map((k) => eins(mb.get(k), ml.get(k), mf.get(k))).filter((x) => x !== undefined);
+    };
+    const b = zerlegen(basis, lang), l = zerlegen(lokal, lang), f = zerlegen(fern, lang);
+    if (l === undefined) return fern;
+    if (f === undefined) return lokal;
+    const sb = S(b), sl = S(l), sf = S(f);
+    if (sl === sf || sf === sb) return lokal;
+    if (sl === sb) return fern;
+    return JSON.stringify(eins(b, l, f), (k, v) => (typeof v === 'string' && lang.has(v) ? lang.get(v) : v));
+  };
+  const klein = (roh) => { const v = zerlegen(roh, new Map()); return v === undefined ? roh : JSON.stringify(v); };
+  // ---- Zusammenführen: Ende ----
+
+  // Ist der Speicher voll, geben die gemerkten Basis-Stände Platz frei: die Daten selbst gehen vor.
+  const ablegen = (k, v) => {
+    try { eingang.call(localStorage, k, v); }
+    catch (e) {
+      Object.keys(localStorage).filter((x) => /^gruppe\..+\.(basis|sendung)$/.test(x)).forEach((x) => localStorage.removeItem(x));
+      eingang.call(localStorage, k, v);
+    }
+  };
+  // Basis = letzter mit der Gruppe gemeinsamer Stand, mit dem Code davor, damit nie die Basis einer anderen Gruppe gilt.
+  // Sendung = Kennung des letzten eigenen Speicherns und der Gruppenstand davor. Die Gruppe führt die Kennungen als „spur“ mit.
+  // Fehlt die eigene dort, kam sie nicht an oder ein anderes Gerät hat im selben Augenblick gespeichert: dann gilt der Stand davor.
+  const basisVon = (code) => { const v = localStorage.getItem(BASIS_K); return v && v.startsWith(code + '|') ? v.slice(code.length + 1) : null; };
+  const basisSetzen = (code, roh, sendung) => {
+    fernStand = klein(roh);
+    try {
+      if (sendung) eingang.call(localStorage, SENDUNG_K, JSON.stringify(sendung)); else localStorage.removeItem(SENDUNG_K);
+      eingang.call(localStorage, BASIS_K, code + '|' + fernStand);
+    } catch (e) { localStorage.removeItem(BASIS_K); localStorage.removeItem(SENDUNG_K); }
+  };
+  const ueberholt = (code) => { const x = lesen(SENDUNG_K, null); return x && x.code === code && !spur.includes(x.id) ? x : null; }; // erst nach holen()
   const hochladen = (code) => {
-    const roh = localStorage.getItem(KEY);
-    if (roh == null || !code) return;
-    rpc('grp_speichern', { p_code: code, p_app: APP, p_data: Object.assign({ roh: roh }, feedVon(roh)) });
+    const lokal = localStorage.getItem(KEY);
+    if (lokal == null || !code) return;
+    const fern = holen(code), alt = ueberholt(code);
+    const roh = fern == null ? lokal : mischen(alt ? alt.vor : basisVon(code), lokal, fern);
+    if (roh !== lokal) ablegen(KEY, roh);
+    const id = Math.random().toString(36).slice(2, 10);
+    basisSetzen(code, roh, { code: code, id: id, vor: fern == null ? null : klein(fern) });
+    rpc('grp_speichern', { p_code: code, p_app: APP, p_data: Object.assign({ roh: roh, spur: spur.concat(id).slice(-200) }, feedVon(roh)) });
     eingang.call(localStorage, OFFEN_K, '0');
   };
   const offeneUebertragen = () => { if (aktivCode() && localStorage.getItem(OFFEN_K) === '1') hochladen(aktivCode()); };
@@ -59,18 +156,24 @@
   const holen = (code) => {
     const z = rpc('grp_lesen', { p_code: code, p_app: APP });
     const zeile = z && z[0];
+    spur = zeile && zeile.data && Array.isArray(zeile.data.spur) ? zeile.data.spur : [];
     return zeile && zeile.data && typeof zeile.data.roh === 'string' ? zeile.data.roh : null;
   };
-  const anwenden = (roh) => {
-    if (roh == null) localStorage.removeItem(KEY);
-    else if (localStorage.getItem(KEY) !== roh) eingang.call(localStorage, KEY, roh);
+  const anwenden = (roh, code) => {
+    if (roh == null) { localStorage.removeItem(KEY); localStorage.removeItem(BASIS_K); localStorage.removeItem(SENDUNG_K); return; }
+    if (localStorage.getItem(KEY) !== roh) ablegen(KEY, roh);
+    basisSetzen(code, roh);
   };
 
   // Jede Änderung am Speicher der App geht in die aktive Gruppe (kurz verzögert).
   // Schreibvorgänge der App beim Laden (vor DOMContentLoaded) zählen nicht als Änderung.
   Storage.prototype.setItem = function (k, v) {
-    eingang.call(this, k, v);
-    if (this === localStorage && k === KEY && aktiv() && bereit && fertig) {
+    if (this !== localStorage || k !== KEY) return eingang.call(this, k, v);
+    // Steht im Speicher mehr, als die App kennt (gerade zusammengeführt oder in Jarvis abgehakt), nur ihre Änderung übernehmen.
+    const da = localStorage.getItem(KEY), wert = String(v);
+    ablegen(KEY, da === null || da === seite ? wert : mischen(seite, wert, da));
+    seite = wert;
+    if (aktiv() && bereit && fertig) {
       eingang.call(localStorage, OFFEN_K, '1');
       clearTimeout(timer);
       timer = setTimeout(() => { try { hochladen(aktivCode()); } catch (e) {} }, 1200);
@@ -78,7 +181,44 @@
   };
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && timer) { clearTimeout(timer); timer = null; try { offeneUebertragen(); } catch (e) {} }
+    if (!document.hidden) nachsehen();
   });
+  window.addEventListener('pageshow', (e) => { if (e.persisted) nachsehen(); });
+
+  // Zurück in der App: Offenes senden, sonst nachsehen, ob die Gruppe weiter ist. Gibt es Neues, einmal neu laden,
+  // aber nie mitten in einer Eingabe oder einem offenen Fenster (dann beim nächsten Mal; verloren geht nichts).
+  // Eine App kann mit window.gruppeBeschaeftigt = () => true selbst sagen, dass gerade nicht neu geladen werden soll.
+  const getippt = new Set();
+  document.addEventListener('input', (e) => getippt.add(e.target), true);
+  const beschaeftigt = () => {
+    const a = document.activeElement;
+    if (a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return true;
+    if (window.gruppeBeschaeftigt && window.gruppeBeschaeftigt()) return true;
+    const flaeche = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 ? r : null; };
+    if ([...getippt].some((el) => el.isConnected && /^(INPUT|TEXTAREA)$/.test(el.tagName) && !/^(checkbox|radio|range|file)$/.test(el.type) && el.value && flaeche(el))) return true;
+    return [...document.querySelectorAll('dialog[open],[role="dialog"],.sheet,.overlay,.hh-back,#gruppe-fenster')]
+      .some((el) => { const r = flaeche(el); return r && r.bottom > 0 && r.top < window.innerHeight; });
+  };
+  let siehtNach = false;
+  const nachsehen = async () => {
+    const code = aktivCode();
+    if (siehtNach || !aktiv() || !bereit || !fertig) return;
+    siehtNach = true;
+    try {
+      if (localStorage.getItem(OFFEN_K) === '1') hochladen(code);
+      else {
+        const r = await fetch(URL + '/rest/v1/rpc/grp_lesen', { method: 'POST', cache: 'no-store', body: JSON.stringify({ p_code: code, p_app: APP }),
+          headers: { apikey: ANON, Authorization: 'Bearer ' + ANON, 'Content-Type': 'application/json' } });
+        if (!r.ok) return;
+        const z = await r.json(), roh = z && z[0] && z[0].data && z[0].data.roh;
+        // Inzwischen etwas eingetragen oder gewechselt: das normale Speichern führt zusammen
+        if (typeof roh !== 'string' || aktivCode() !== code || localStorage.getItem(OFFEN_K) === '1') return;
+        if (klein(roh) !== fernStand && !document.hidden && !beschaeftigt()) return location.reload(); // der Start holt den neuen Stand
+      }
+      if (localStorage.getItem(KEY) !== seite && !document.hidden && !beschaeftigt()) location.reload();
+    } catch (e) { /* offline: beim nächsten Mal */ }
+    finally { siehtNach = false; }
+  };
 
   // Alte Speicherform (eine Gruppe je App) übernehmen.
   const alt = lesen(ALT_K, null);
@@ -90,10 +230,11 @@
   if (aktiv()) {
     try {
       if (localStorage.getItem(OFFEN_K) === '1') hochladen(aktivCode());
-      else { const roh = holen(aktivCode()); if (roh == null) hochladen(aktivCode()); else anwenden(roh); }
+      else { const roh = holen(aktivCode()); if (roh == null || ueberholt(aktivCode())) hochladen(aktivCode()); else anwenden(roh, aktivCode()); }
     } catch (e) { /* offline: die App läuft mit dem Stand auf dem Gerät weiter */ }
     bereit = true;
   }
+  seite = localStorage.getItem(KEY);
 
   // ---- Aktionen (am Ende jeweils Neuladen, damit die App den Stand neu liest) ----
   const erstGruppe = () => liste().length === 0;
@@ -104,7 +245,7 @@
     merken([...liste(), { code: z.code, name: z.name }], z.code);
     bereit = true;
     if (erste) hochladen(z.code); // erste Gruppe: der Stand auf diesem Gerät kommt hinein
-    else { localStorage.removeItem(KEY); eingang.call(localStorage, OFFEN_K, '0'); } // weitere Gruppe startet leer
+    else { anwenden(null); eingang.call(localStorage, OFFEN_K, '0'); } // weitere Gruppe startet leer
     return z.code;
   };
   const beitreten = (code) => {
@@ -115,9 +256,9 @@
     const roh = holen(code);
     merken([...liste().filter((g) => g.code !== code), { code: code, name: z.name }], code);
     bereit = true;
-    if (roh != null) anwenden(roh);
+    if (roh != null) anwenden(roh, code);
     else if (erste) hochladen(code);
-    else localStorage.removeItem(KEY);
+    else anwenden(null);
     eingang.call(localStorage, OFFEN_K, '0');
     return code;
   };
@@ -125,17 +266,17 @@
     offeneUebertragen();
     const roh = holen(code); // erst holen: scheitert das, bleibt alles wie vorher
     merken(liste(), code);
-    anwenden(roh);
+    anwenden(roh, code);
     eingang.call(localStorage, OFFEN_K, '0');
   };
   const austreten = (code) => {
     try { if (code === aktivCode()) offeneUebertragen(); } catch (e) {}
     const rest = liste().filter((g) => g.code !== code);
     if (code !== aktivCode()) { merken(rest, aktivCode()); return; }
-    if (!rest.length) { merken([], null); localStorage.removeItem(KEY); eingang.call(localStorage, OFFEN_K, '0'); return; }
+    if (!rest.length) { merken([], null); anwenden(null); eingang.call(localStorage, OFFEN_K, '0'); return; }
     const roh = holen(rest[0].code);
     merken(rest, rest[0].code);
-    anwenden(roh);
+    anwenden(roh, rest[0].code);
     eingang.call(localStorage, OFFEN_K, '0');
   };
 
@@ -307,5 +448,5 @@
     fertig = true;
     if (!aktiv()) torOhneGruppe(); else knopf();
   });
-  window.gruppeVergessen = () => { localStorage.removeItem(LISTE_K); localStorage.removeItem(AKTIV_K); localStorage.removeItem(OFFEN_K); location.reload(); };
+  window.gruppeVergessen = () => { localStorage.removeItem(LISTE_K); localStorage.removeItem(AKTIV_K); localStorage.removeItem(OFFEN_K); localStorage.removeItem(BASIS_K); localStorage.removeItem(SENDUNG_K); location.reload(); };
 })();
