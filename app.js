@@ -88,10 +88,19 @@ function drawTask(exclude = []) {
   const alt = pool.filter(id => !exclude.includes(id));
   return pick(alt.length ? alt : pool);
 }
+// Aufgabe des Tages: aus dem Datum abgeleitet, damit alle Geräte der Gruppe dieselbe ziehen, auch wenn ihr Stand nicht ganz gleich ist.
+function tagesZiehung(today) {
+  const alt = S.tasks.today ? S.tasks.today.id : 0; // nicht zweimal hintereinander dieselbe
+  let pool = unusedIds();
+  if (!pool.length) { S.tasks.done = []; pool = TASKS.map(t => t.id); }
+  const ohneAlt = pool.filter(id => id !== alt);
+  const los = id => { let h = 2166136261; for (const c of today + '#' + id) h = Math.imul(h ^ c.charCodeAt(0), 16777619); h = Math.imul(h ^ (h >>> 15), 2246822507); return (h ^ (h >>> 13)) >>> 0; };
+  return (ohneAlt.length ? ohneAlt : pool).reduce((a, b) => (los(b) < los(a) ? b : a));
+}
 function ensureToday() {
   const today = dateStr();
   if (!S.tasks.today || S.tasks.today.date !== today) {
-    S.tasks.today = { date: today, id: drawTask(), done: false, swaps: 0, skipped: [] };
+    S.tasks.today = { date: today, id: tagesZiehung(today), done: false, swaps: 0, skipped: [] };
     save();
   }
 }
@@ -720,7 +729,9 @@ render();
 showNews();
 // Automatische Aktualisierung: beim Öffnen nach einer neuen Version suchen; wird sie übernommen, einmal neu laden.
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-  const hadController = !!navigator.serviceWorker.controller;
+  // Beim ersten Öffnen aus Jarvis steuert dessen Service Worker die Seite, das ist kein Update dieser App
+  const steuert = navigator.serviceWorker.controller;
+  const hadController = !!steuert && steuert.scriptURL === new URL('sw.js', document.baseURI).href;
   let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (hadController && !reloaded) { reloaded = true; location.reload(); }

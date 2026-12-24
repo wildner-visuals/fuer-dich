@@ -10,12 +10,11 @@
   const APP = s.dataset.app, KEY = s.dataset.key, NAME = s.dataset.name || APP;
   const URL = 'https://xgutbeabqmyvmvlgqlwu.supabase.co';
   const ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InhndXRiZWFicW15dm12bGdxbHd1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU0NTU4NzQsImV4cCI6MjExMTAzMTg3NH0.7xUAuYSlz3t0sr4G76weo1ACmIJxr2Y1sZAoR5Ya9-E';
-  const LISTE_K = 'gruppe.' + APP + '.liste', AKTIV_K = 'gruppe.' + APP + '.aktiv', OFFEN_K = 'gruppe.' + APP + '.offen', ALT_K = 'gruppe.' + APP, BASIS_K = 'gruppe.' + APP + '.basis', SENDUNG_K = 'gruppe.' + APP + '.sendung';
-  const eingang = Storage.prototype.setItem;
+  const LISTE_K = 'gruppe.' + APP + '.liste', AKTIV_K = 'gruppe.' + APP + '.aktiv', OFFEN_K = 'gruppe.' + APP + '.offen', ALT_K = 'gruppe.' + APP;
+  const eingang = Storage.prototype.setItem, schreib = (k, v) => eingang.call(localStorage, k, v);
   let bereit = false, fertig = false, timer = null;
   let seite = null;      // was die laufende App im Kopf hat; der Speicher kann schon mehr enthalten (andere Geräte, Jarvis)
   let fernStand = null;  // zuletzt gesehener Stand der Gruppe
-  let spur = [];         // Kennungen der letzten Speicherungen in der Gruppe, vom letzten holen()
 
   const lesen = (k, vorgabe) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? vorgabe : v; } catch (e) { return vorgabe; } };
   const liste = () => lesen(LISTE_K, []);
@@ -26,6 +25,9 @@
     if (code) eingang.call(localStorage, AKTIV_K, code); else localStorage.removeItem(AKTIV_K);
   };
   const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  // Codes sehen aus wie ABC-DEF-GHJ; ohne Bindestriche oder mit Leerzeichen getippt gelten sie auch
+  const codeAus = (t) => { const s = t.toUpperCase().replace(/[^A-Z0-9]/g, ''); return s.length === 9 ? s.replace(/(...)(...)(...)/, '$1-$2-$3') : t.trim().toUpperCase(); };
 
   // Synchron, damit der Abgleich vor dem Start der App abgeschlossen ist.
   const rpc = (fn, body) => {
@@ -65,10 +67,9 @@
     if (roh == null) return undefined;
     try { return JSON.parse(roh, (k, v) => { if (typeof v !== 'string' || v.length <= 300) return v; const p = pruefwert(v); lang.set(p, v); return p; }); } catch (e) { return undefined; }
   };
+  const obj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
   const mischen = (basis, lokal, fern) => {
-    if (lokal === fern) return lokal;
     const lang = new Map(), texte = new WeakMap();
-    const obj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
     const S = (v) => { // Text zum Vergleichen, unabhängig von der Reihenfolge der Felder
       if (v === undefined) return '';
       if (v === null || typeof v !== 'object') return JSON.stringify(v);
@@ -76,22 +77,34 @@
       if (!t) { t = Array.isArray(v) ? '[' + v.map(S).join() + ']' : '{' + Object.keys(v).sort().map((k) => JSON.stringify(k) + ':' + S(v[k])).join() + '}'; texte.set(v, t); }
       return t;
     };
-    const eins = (b, l, f) => {
+    // Habit-Zähler (log/<Tag>/<Routine>, mehr als ein Haken): Beide Seiten haben gezählt, also zählen beide Änderungen
+    let zaehlt = null;
+    const zaehler = (p) => zaehlt && (p === '' || p === '/log' || /^\/log\/[^/]+$/.test(p) || (/^\/log\/[^/]+\/[^/]+$/.test(p) && zaehlt.has(p.split('/')[3])));
+    const eins = (b, l, f, p) => {
       const sb = S(b), sl = S(l), sf = S(f);
-      if (sl === sf || sf === sb) return l;
+      if (sf === sb) return l;
+      if (sl === sf && !zaehler(p)) return l;
       if (sl === sb) return f;
+      if (zaehler(p) && [b, l, f].every((x) => x === undefined || typeof x === 'number')) return Math.max(0, (l || 0) + (f || 0) - (b || 0)) || undefined;
       if (l === undefined) return f;
       if (f === undefined) return l;
-      if (Array.isArray(l) && Array.isArray(f)) return listen(Array.isArray(b) ? b : [], l, f);
+      // Feste Plätze (Finanzrechner: Name 1 und Name 2) einzeln vergleichen
+      if (/\/names$/.test(p) && [b, l, f].every((x) => Array.isArray(x) && x.length === l.length)) return l.map((x, i) => eins(b[i], x, f[i], p + '/' + i));
+      if (Array.isArray(l) && Array.isArray(f)) return listen(Array.isArray(b) ? b : [], l, f, p);
       if (obj(l) && obj(f)) {
+        // Zwei verschiedene Dinge am selben Platz (z. B. Tagesaufgabe): nicht mischen. Der neuere Tag gilt, dann das Erledigte, dann dieses Gerät
+        if (l.id != null && f.id != null && l.id !== f.id) {
+          if (typeof l.date === 'string' && typeof f.date === 'string' && l.date !== f.date) return l.date > f.date ? l : f;
+          return f.done && !l.done ? f : l;
+        }
         const alt = obj(b) ? b : {}, neu = {};
-        new Set([...Object.keys(f), ...Object.keys(l)]).forEach((k) => { const v = eins(alt[k], l[k], f[k]); if (v !== undefined) neu[k] = v; });
+        new Set([...Object.keys(f), ...Object.keys(l)]).forEach((k) => { const v = eins(alt[k], l[k], f[k], p + '/' + k); if (v !== undefined) neu[k] = v; });
         return neu;
       }
       if (b === undefined && typeof l === 'boolean' && typeof f === 'boolean') return l || f; // auf beiden neu: Haken bleibt
       return l;
     };
-    const listen = (b, l, f) => {
+    const listen = (b, l, f, p) => {
       // Einträge erkennen: am ersten Feld, das in allen drei Listen eindeutig ist, sonst am ganzen Inhalt
       const alle = [b, l, f];
       const feld = alle.every((a) => a.every(obj)) && ['id', 't', 'verfall', 'name'].find((n) => alle.every((a) => a.every((x) => x[n] != null) && new Set(a.map((x) => String(x[n]))).size === a.length));
@@ -107,62 +120,135 @@
       const [haupt, neben] = umsortiert ? [kl, kf] : [kf, kl];
       const folge = haupt.slice(), drin = new Set(haupt);
       neben.forEach((k, i) => { if (!drin.has(k)) { folge.splice(i ? folge.indexOf(neben[i - 1]) + 1 : 0, 0, k); drin.add(k); } });
-      return folge.map((k) => eins(mb.get(k), ml.get(k), mf.get(k))).filter((x) => x !== undefined);
+      return folge.map((k) => eins(mb.get(k), ml.get(k), mf.get(k), p + '/*')).filter((x) => x !== undefined);
     };
     const b = zerlegen(basis, lang), l = zerlegen(lokal, lang), f = zerlegen(fern, lang);
     if (l === undefined) return fern;
     if (f === undefined) return lokal;
+    if (b !== undefined && obj(l.log) && Array.isArray(l.routines)) zaehlt = new Set(l.routines.filter((r) => obj(r) && (r.limit || r.ziel > 1)).map((r) => String(r.id)));
     const sb = S(b), sl = S(l), sf = S(f);
-    if (sl === sf || sf === sb) return lokal;
+    if (sf === sb || (sl === sf && !zaehlt)) return lokal;
     if (sl === sb) return fern;
-    return JSON.stringify(eins(b, l, f), (k, v) => (typeof v === 'string' && lang.has(v) ? lang.get(v) : v));
+    return JSON.stringify(eins(b, l, f, ''), (k, v) => (typeof v === 'string' && lang.has(v) ? lang.get(v) : v));
   };
   const klein = (roh) => { const v = zerlegen(roh, new Map()); return v === undefined ? roh : JSON.stringify(v); };
+  // ---- Verlauf ----
+  // Verlauf = die letzten Stände dieses Geräts je App (gruppe.<App>.verlauf), jeder mit Kennung. Die Gruppe führt mit, welche Kennungen
+  // in ihrem Stand stecken: „spur“ = die letzten 200, „uhr“ = je Gerät die jüngste (reicht beliebig weit zurück).
+  // Basis zum Zusammenführen ist der jüngste eigene Stand, den die Gruppe kennt. Warum mehrere: Ein hängendes Gerät kann auch
+  // mehrere Speicherungen von hier überschreiben. Fehlt der Gruppe die jüngste eigene Kennung, wird neu zusammengeführt und gesendet.
+  const fernVon = (z) => {
+    const d = (z && z[0] && z[0].data) || {};
+    return { roh: typeof d.roh === 'string' ? d.roh : null, spur: Array.isArray(d.spur) ? d.spur : [], uhr: obj(d.uhr) ? d.uhr : {} };
+  };
+  const kennt = (d, id) => { // Kennung = Gerät.Zeit; ohne Kennung (alter Stand) gilt er als bekannt
+    if (!id || d.spur.includes(id)) return true;
+    if (d.spur.length < 200) return false;
+    const [wer, zeit] = id.split('.');
+    return !zeit || (d.uhr[wer] || 0) >= parseInt(zeit, 36);
+  };
+  const basisAus = (v, d) => { for (let i = v.e.length - 1; i >= 0; i--) if (kennt(d, v.e[i].id)) return JSON.stringify(v.e[i].s); return null; };
+  const ueberholt = (v, d) => { const e = v.e.filter((x) => x.eigen).pop(); return !!e && !kennt(d, e.id); };
+  const anhaengen = (v, id, eigen, roh) => {
+    const s = zerlegen(roh, new Map()); if (s === undefined) return;
+    const n = v.e.length - 1, i = id ? v.e.findIndex((x) => x.id === id) : n >= 0 && !v.e[n].id ? n : -1;
+    if (i < 0) v.e.push({ id: id || null, eigen: eigen ? 1 : 0, t: Date.now(), s: s });
+    else { v.e[i].s = s; if (!eigen) v.e[i].da = 1; }
+  };
+  // Jüngster Stand, der sicher in der Gruppe war. Er wird nie weggeräumt. Warum: Kommen mehrere Speicherungen hintereinander nicht an,
+  // bliebe sonst keine Basis übrig und Gelöschtes käme zurück.
+  const sicher = (e) => { for (let i = e.length - 1; i > 0; i--) if (!e[i].eigen || e[i].da) return i; return 0; };
+  const gesehen = (v, d) => { anhaengen(v, d.spur[d.spur.length - 1], false, d.roh); v.spur = d.spur; v.uhr = d.uhr; };
+  // Neuer eigener Stand: enthält alles, was Gruppe und Gerät kannten. teil = 'a' (App) oder 'j' (Jarvis), beide teilen sich den Speicher
+  const eigenerStand = (v, d, teil, roh) => {
+    if (d.roh != null) anhaengen(v, d.spur[d.spur.length - 1], false, d.roh);
+    let geraet = localStorage.getItem('gruppe.geraet');
+    if (!geraet) { geraet = Math.random().toString(36).slice(2, 8); try { schreib('gruppe.geraet', geraet); } catch (e) {} }
+    const wer = geraet + teil, uhr = Object.assign({}, v.uhr);
+    Object.keys(d.uhr).forEach((k) => { uhr[k] = Math.max(uhr[k] || 0, d.uhr[k]); });
+    uhr[wer] = Math.max(Date.now(), (uhr[wer] || 0) + 1);
+    const id = wer + '.' + uhr[wer].toString(36);
+    v.uhr = Object.fromEntries(Object.entries(uhr).sort((a, b) => b[1] - a[1]).slice(0, 60));
+    v.spur = [...new Set([...v.spur.filter((x) => !d.spur.includes(x)), ...d.spur])].concat(id).slice(-200);
+    anhaengen(v, id, true, roh);
+  };
+  const verlaufLesen = (app, code) => {
+    const hol = (k) => { try { return JSON.parse(localStorage.getItem('gruppe.' + app + k)); } catch (e) { return null; } };
+    let v = hol('.verlauf');
+    if (!v || v.code !== code || !Array.isArray(v.e)) v = { code: code, spur: [], uhr: {}, e: [] };
+    // Form vom 24.12.2026 (basis und sendung) übernehmen
+    const alt = localStorage.getItem('gruppe.' + app + '.basis'), s = hol('.sendung');
+    if (alt && alt.startsWith(code + '|')) {
+      const eigen = s && s.code === code ? s : null;
+      if (eigen && eigen.vor) { v.e.push({ id: null, eigen: 0, t: Date.now(), s: zerlegen(eigen.vor, new Map()) }); }
+      v.e.push({ id: eigen ? eigen.id : null, eigen: eigen ? 1 : 0, t: Date.now(), s: zerlegen(alt.slice(code.length + 1), new Map()) });
+      if (eigen) v.spur = v.spur.concat(eigen.id);
+      v.e = v.e.filter((x) => x.s !== undefined);
+    }
+    return v;
+  };
+  // Speicher voll: stufenweise Platz schaffen. Der Verlauf einer App mit ungesendeten Änderungen wird nie ganz gelöscht (außer der
+  // eigene als letztes Mittel, die Daten selbst gehen vor). Warum: Ohne Basis käme Gelöschtes zurück.
+  const raeumen = (stufe, app) => Object.keys(localStorage).forEach((k) => {
+    const m = /^gruppe\.(.+)\.(verlauf|basis|sendung)$/.exec(k); if (!m) return;
+    if (stufe > 0 && m[1] !== app && localStorage.getItem('gruppe.' + m[1] + '.offen') !== '1') return localStorage.removeItem(k);
+    if (stufe === 3 && m[1] === app) return localStorage.removeItem(k);
+    if (m[2] !== 'verlauf') return;
+    try {
+      const v = JSON.parse(localStorage.getItem(k));
+      const n = v.e.length - 1, i = sicher(v.e);
+      if (n > (stufe < 2 ? 1 : 0)) { v.e = stufe < 2 ? [v.e[i < n ? i : 0], v.e[n]] : [v.e[i]]; schreib(k, JSON.stringify(v)); }
+    } catch (e) { /* bleibt, wie er ist */ }
+  });
+  const ablegen = (app, k, wert, stufen) => {
+    for (let i = 0; i < (stufen || 4); i++) { try { return schreib(k, wert); } catch (e) { raeumen(i, app); } }
+    schreib(k, wert);
+  };
+  const verlaufSetzen = (app, v) => { // false = kein Platz, dann bleibt der ältere Verlauf stehen (auch er ist eine richtige Basis)
+    while (v.e.length > 2 && sicher(v.e) > 0 && Date.now() - v.e[1].t > 900000) v.e.shift();
+    while (v.e.length > 8 || (v.e.length > 2 && JSON.stringify(v).length > 150000)) v.e.splice(sicher(v.e) !== 1 ? 1 : v.e.length > 3 ? 2 : 0, 1);
+    try { ablegen(app, 'gruppe.' + app + '.verlauf', JSON.stringify(v), 2); } catch (e) { return false; }
+    ['.basis', '.sendung'].forEach((x) => localStorage.removeItem('gruppe.' + app + x));
+    return true;
+  };
+  const verlaufWeg = (app) => ['.verlauf', '.basis', '.sendung'].forEach((x) => localStorage.removeItem('gruppe.' + app + x));
+  // Vor der ersten Änderung ohne Verlauf (z. B. Start ohne Netz): Der unveränderte Stand auf dem Gerät ist der der Gruppe
+  const vorAenderung = (app, code, roh) => {
+    if (!code || roh == null || localStorage.getItem('gruppe.' + app + '.offen') === '1') return;
+    const v = verlaufLesen(app, code);
+    if (!v.e.length) { anhaengen(v, null, false, roh); verlaufSetzen(app, v); }
+  };
   // ---- Zusammenführen: Ende ----
 
-  // Ist der Speicher voll, geben die gemerkten Basis-Stände Platz frei: die Daten selbst gehen vor.
-  const ablegen = (k, v) => {
-    try { eingang.call(localStorage, k, v); }
-    catch (e) {
-      Object.keys(localStorage).filter((x) => /^gruppe\..+\.(basis|sendung)$/.test(x)).forEach((x) => localStorage.removeItem(x));
-      eingang.call(localStorage, k, v);
-    }
-  };
-  // Basis = letzter mit der Gruppe gemeinsamer Stand, mit dem Code davor, damit nie die Basis einer anderen Gruppe gilt.
-  // Sendung = Kennung des letzten eigenen Speicherns und der Gruppenstand davor. Die Gruppe führt die Kennungen als „spur“ mit.
-  // Fehlt die eigene dort, kam sie nicht an oder ein anderes Gerät hat im selben Augenblick gespeichert: dann gilt der Stand davor.
-  const basisVon = (code) => { const v = localStorage.getItem(BASIS_K); return v && v.startsWith(code + '|') ? v.slice(code.length + 1) : null; };
-  const basisSetzen = (code, roh, sendung) => {
-    fernStand = klein(roh);
-    try {
-      if (sendung) eingang.call(localStorage, SENDUNG_K, JSON.stringify(sendung)); else localStorage.removeItem(SENDUNG_K);
-      eingang.call(localStorage, BASIS_K, code + '|' + fernStand);
-    } catch (e) { localStorage.removeItem(BASIS_K); localStorage.removeItem(SENDUNG_K); }
-  };
-  const ueberholt = (code) => { const x = lesen(SENDUNG_K, null); return x && x.code === code && !spur.includes(x.id) ? x : null; }; // erst nach holen()
+  // Stand einer Gruppe holen, ohne etwas zu ändern (roh = null: Gruppe hat noch keinen Stand).
+  const holen = (code) => fernVon(rpc('grp_lesen', { p_code: code, p_app: APP }));
   const hochladen = (code) => {
-    const lokal = localStorage.getItem(KEY);
-    if (lokal == null || !code) return;
-    const fern = holen(code), alt = ueberholt(code);
-    const roh = fern == null ? lokal : mischen(alt ? alt.vor : basisVon(code), lokal, fern);
-    if (roh !== lokal) ablegen(KEY, roh);
-    const id = Math.random().toString(36).slice(2, 10);
-    basisSetzen(code, roh, { code: code, id: id, vor: fern == null ? null : klein(fern) });
-    rpc('grp_speichern', { p_code: code, p_app: APP, p_data: Object.assign({ roh: roh, spur: spur.concat(id).slice(-200) }, feedVon(roh)) });
-    eingang.call(localStorage, OFFEN_K, '0');
+    if (localStorage.getItem(KEY) == null || !code) return;
+    const fern = holen(code), lokal = localStorage.getItem(KEY), v = verlaufLesen(APP, code);
+    const roh = fern.roh == null ? lokal : mischen(basisAus(v, fern), lokal, fern.roh);
+    if (roh !== lokal) ablegen(APP, KEY, roh);
+    eigenerStand(v, fern, 'a', roh);
+    fernStand = klein(roh);
+    const gemerkt = verlaufSetzen(APP, v);
+    ablegen(APP, OFFEN_K, '1');
+    rpc('grp_speichern', { p_code: code, p_app: APP, p_data: Object.assign({ roh: roh, spur: v.spur, uhr: v.uhr }, feedVon(roh)) });
+    if (!gemerkt) verlaufWeg(APP);
+    if (localStorage.getItem(KEY) === roh) schreib(OFFEN_K, '0'); // sonst hat Jarvis in einem anderen Tab gerade etwas geändert
   };
   const offeneUebertragen = () => { if (aktivCode() && localStorage.getItem(OFFEN_K) === '1') hochladen(aktivCode()); };
-  // Stand einer Gruppe holen, ohne etwas zu ändern (null = Gruppe hat noch keinen Stand).
-  const holen = (code) => {
-    const z = rpc('grp_lesen', { p_code: code, p_app: APP });
-    const zeile = z && z[0];
-    spur = zeile && zeile.data && Array.isArray(zeile.data.spur) ? zeile.data.spur : [];
-    return zeile && zeile.data && typeof zeile.data.roh === 'string' ? zeile.data.roh : null;
+  // Vor dem Wechseln oder Verlassen: Offenes senden, auch wenn das letzte eigene Speichern von einem anderen Gerät überschrieben wurde
+  const sichern = () => {
+    const code = aktivCode();
+    if (!aktiv() || localStorage.getItem(KEY) == null) return;
+    if (localStorage.getItem(OFFEN_K) === '1' || ueberholt(verlaufLesen(APP, code), holen(code))) hochladen(code);
   };
-  const anwenden = (roh, code) => {
-    if (roh == null) { localStorage.removeItem(KEY); localStorage.removeItem(BASIS_K); localStorage.removeItem(SENDUNG_K); return; }
-    if (localStorage.getItem(KEY) !== roh) ablegen(KEY, roh);
-    basisSetzen(code, roh);
+  const anwenden = (fern, code) => {
+    if (!fern || fern.roh == null) { localStorage.removeItem(KEY); verlaufWeg(APP); return; }
+    if (localStorage.getItem(KEY) !== fern.roh) ablegen(APP, KEY, fern.roh);
+    const v = verlaufLesen(APP, code);
+    gesehen(v, fern);
+    fernStand = klein(fern.roh);
+    if (!verlaufSetzen(APP, v)) verlaufWeg(APP); // kein Platz: vorAenderung merkt sich den Stand vor der nächsten Änderung
   };
 
   // Jede Änderung am Speicher der App geht in die aktive Gruppe (kurz verzögert).
@@ -171,7 +257,8 @@
     if (this !== localStorage || k !== KEY) return eingang.call(this, k, v);
     // Steht im Speicher mehr, als die App kennt (gerade zusammengeführt oder in Jarvis abgehakt), nur ihre Änderung übernehmen.
     const da = localStorage.getItem(KEY), wert = String(v);
-    ablegen(KEY, da === null || da === seite ? wert : mischen(seite, wert, da));
+    if (aktiv() && bereit && fertig) vorAenderung(APP, aktivCode(), da);
+    ablegen(APP, KEY, da === null || da === seite ? wert : mischen(seite, wert, da));
     seite = wert;
     if (aktiv() && bereit && fertig) {
       eingang.call(localStorage, OFFEN_K, '1');
@@ -230,7 +317,10 @@
   if (aktiv()) {
     try {
       if (localStorage.getItem(OFFEN_K) === '1') hochladen(aktivCode());
-      else { const roh = holen(aktivCode()); if (roh == null || ueberholt(aktivCode())) hochladen(aktivCode()); else anwenden(roh, aktivCode()); }
+      else {
+        const code = aktivCode(), fern = holen(code);
+        if (fern.roh == null || localStorage.getItem(OFFEN_K) === '1' || ueberholt(verlaufLesen(APP, code), fern)) hochladen(code); else anwenden(fern, code);
+      }
     } catch (e) { /* offline: die App läuft mit dem Stand auf dem Gerät weiter */ }
     bereit = true;
   }
@@ -238,8 +328,15 @@
 
   // ---- Aktionen (am Ende jeweils Neuladen, damit die App den Stand neu liest) ----
   const erstGruppe = () => liste().length === 0;
+  // Gruppe wechseln und ihren Stand ablegen. Passt er nicht in den Speicher, bleibt die alte Gruppe aktiv. Warum: sonst stünden
+  // die Daten der alten Gruppe unter der neuen und würden dort hochgeladen.
+  const umstellen = (neu, code, fern) => {
+    const alteListe = liste(), alterCode = aktivCode();
+    merken(neu, code);
+    try { anwenden(fern, code); } catch (e) { merken(alteListe, alterCode); throw new Error('Der Speicher des Geräts ist voll. Es wurde nichts geändert.'); }
+  };
   const anlegen = (name) => {
-    offeneUebertragen();
+    sichern();
     const erste = erstGruppe();
     const z = rpc('grp_create', { p_name: name })[0];
     merken([...liste(), { code: z.code, name: z.name }], z.code);
@@ -249,34 +346,34 @@
     return z.code;
   };
   const beitreten = (code) => {
-    offeneUebertragen();
+    sichern();
     const erste = erstGruppe();
     const z = rpc('grp_beitreten', { p_code: code })[0];
     if (!z) throw new Error('Der Gruppencode stimmt nicht.');
     const roh = holen(code);
-    merken([...liste().filter((g) => g.code !== code), { code: code, name: z.name }], code);
+    const neu = [...liste().filter((g) => g.code !== code), { code: code, name: z.name }];
+    if (roh.roh == null && erste) { merken(neu, code); hochladen(code); } else umstellen(neu, code, roh);
     bereit = true;
-    if (roh != null) anwenden(roh, code);
-    else if (erste) hochladen(code);
-    else anwenden(null);
     eingang.call(localStorage, OFFEN_K, '0');
     return code;
   };
   const wechseln = (code) => {
-    offeneUebertragen();
+    sichern();
     const roh = holen(code); // erst holen: scheitert das, bleibt alles wie vorher
-    merken(liste(), code);
-    anwenden(roh, code);
+    umstellen(liste(), code, roh);
     eingang.call(localStorage, OFFEN_K, '0');
   };
   const austreten = (code) => {
-    try { if (code === aktivCode()) offeneUebertragen(); } catch (e) {}
+    if (code === aktivCode()) {
+      try { sichern(); } catch (e) { /* kein Netz: unten nachfragen */ }
+      if (localStorage.getItem(OFFEN_K) === '1' && localStorage.getItem(KEY) != null &&
+        !window.confirm('Es gibt Änderungen, die noch nicht gesendet sind (kein Netz?). Wenn du jetzt fortfährst, gehen sie verloren. Trotzdem fortfahren?')) return false;
+    }
     const rest = liste().filter((g) => g.code !== code);
     if (code !== aktivCode()) { merken(rest, aktivCode()); return; }
     if (!rest.length) { merken([], null); anwenden(null); eingang.call(localStorage, OFFEN_K, '0'); return; }
     const roh = holen(rest[0].code);
-    merken(rest, rest[0].code);
-    anwenden(roh, rest[0].code);
+    umstellen(rest, rest[0].code, roh);
     eingang.call(localStorage, OFFEN_K, '0');
   };
 
@@ -372,7 +469,7 @@
       '<p>' + (l.length ? W.startLeer : W.uebernehmen) + '</p>' +
       '<button data-aktion="anlegen">' + W.anlegen + '</button>' +
       '<h3>' + W.beitrittTitel + '</h3>' +
-      '<input id="g-code" class="code" placeholder="ABCD-EFGH" autocomplete="off" spellcheck="false">' +
+      '<input id="g-code" class="code" placeholder="ABC-DEF-GHJ" autocomplete="off" spellcheck="false">' +
       '<button data-aktion="beitreten">' + W.beitreten + '</button>' +
       '<div class="fehler" id="g-fehler">' + esc(fehlerText || '') + '</div>' +
       '<button class="zart" data-aktion="zu">Schließen</button>';
@@ -391,7 +488,7 @@
             anlegen(name); return location.reload();
           }
           if (aktion === 'beitreten') {
-            const c = el.querySelector('#g-code').value.trim().toUpperCase();
+            const c = codeAus(el.querySelector('#g-code').value);
             if (!c) return fehler(W.codePflicht);
             beitreten(c); return location.reload();
           }
@@ -399,7 +496,8 @@
           if (aktion === 'austreten') {
             const g = liste().find((x) => x.code === code);
             if (!window.confirm(W.bestaetigung(g ? g.name : code))) return;
-            austreten(code); return location.reload();
+            if (austreten(code) === false) return;
+            return location.reload();
           }
         } catch (e) { fehler(meldung(e)); }
       };
@@ -413,7 +511,7 @@
       '<input id="g-name" placeholder="' + W.torName + '" maxlength="40" autocomplete="off">' +
       '<button data-aktion="anlegen">' + W.anlegen + '</button>' +
       '<div class="tor-oder">oder</div>' +
-      '<input id="g-code" class="code" placeholder="ABCD-EFGH" autocomplete="off" spellcheck="false">' +
+      '<input id="g-code" class="code" placeholder="ABC-DEF-GHJ" autocomplete="off" spellcheck="false">' +
       '<button class="zart" data-aktion="beitreten">' + W.beitreten + '</button>' +
       '<div class="fehler" id="g-fehler" role="alert"></div>', 'gruppe-tor');
     const fehler = (t) => { el.querySelector('#g-fehler').textContent = t; };
@@ -428,7 +526,7 @@
       } catch (e) { fehler(W.anlegenFehler); }
     };
     el.querySelector('[data-aktion="beitreten"]').onclick = () => {
-      const code = el.querySelector('#g-code').value.trim().toUpperCase();
+      const code = codeAus(el.querySelector('#g-code').value);
       if (!code) return fehler(W.codePflicht);
       try { beitreten(code); location.reload(); }
       catch (e) { fehler(e.message === 'Der Gruppencode stimmt nicht.' ? W.codeFalsch : W.beitrittFehler); }
@@ -448,5 +546,5 @@
     fertig = true;
     if (!aktiv()) torOhneGruppe(); else knopf();
   });
-  window.gruppeVergessen = () => { localStorage.removeItem(LISTE_K); localStorage.removeItem(AKTIV_K); localStorage.removeItem(OFFEN_K); localStorage.removeItem(BASIS_K); localStorage.removeItem(SENDUNG_K); location.reload(); };
+  window.gruppeVergessen = () => { localStorage.removeItem(LISTE_K); localStorage.removeItem(AKTIV_K); localStorage.removeItem(OFFEN_K); verlaufWeg(APP); location.reload(); };
 })();

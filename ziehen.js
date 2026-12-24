@@ -19,6 +19,15 @@
     return !!a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.isContentEditable);
   };
 
+  // In einem offenen Fenster (Dialog oder Ebene über den ganzen Bildschirm) oder in einer gescrollten Liste nicht neu laden
+  const imFenster = ziel => {
+    for (let e = ziel instanceof Element ? ziel : null; e && e !== document.body && e !== document.documentElement; e = e.parentElement) {
+      if (e.scrollTop > 0 || e.matches('dialog,[role="dialog"],[role="alertdialog"],[aria-modal="true"]')) return true;
+      if (getComputedStyle(e).position === 'fixed' && e.offsetHeight >= innerHeight * 0.9) return true;
+    }
+    return false;
+  };
+
   function zeigen(text, sichtbar) {
     hinweis.textContent = text;
     hinweis.style.opacity = sichtbar ? '1' : '0';
@@ -35,7 +44,7 @@
   }
 
   document.addEventListener('touchstart', e => {
-    startY = (!laeuft && oben() && !eingabeAktiv()) ? e.touches[0].clientY : null;
+    startY = (!laeuft && oben() && !eingabeAktiv() && !imFenster(e.target)) ? e.touches[0].clientY : null;
     dist = 0;
   }, { passive: true });
 
