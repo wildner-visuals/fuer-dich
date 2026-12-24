@@ -79,15 +79,21 @@
     };
     // Habit-Zähler (log/<Tag>/<Routine>, mehr als ein Haken): Beide Seiten haben gezählt, also zählen beide Änderungen
     let zaehlt = null;
-    const zaehler = (p) => zaehlt && (p === '' || p === '/log' || /^\/log\/[^/]+$/.test(p) || (/^\/log\/[^/]+\/[^/]+$/.test(p) && zaehlt.has(p.split('/')[3])));
+    // Ebenso Summen, auf die nur draufgezahlt wird: Sparziele (goals/saved, Finanzrechner) und Rauchfreis „Lust überstanden“ (lust)
+    let summen = false;
+    const summe = (p) => summen && /^(\/goals(\/\*(\/saved)?)?|\/lust)?$/.test(p);
+    const zaehler = (p) => summe(p) || zaehlt && (p === '' || p === '/log' || /^\/log\/[^/]+$/.test(p) || (/^\/log\/[^/]+\/[^/]+$/.test(p) && zaehlt.has(p.split('/')[3])));
     const eins = (b, l, f, p) => {
       const sb = S(b), sl = S(l), sf = S(f);
       if (sf === sb) return l;
       if (sl === sf && !zaehler(p)) return l;
       if (sl === sb) return f;
-      if (zaehler(p) && [b, l, f].every((x) => x === undefined || typeof x === 'number')) return Math.max(0, (l || 0) + (f || 0) - (b || 0)) || undefined;
+      if (summe(p) && [b, l, f].every((x) => typeof x === 'number')) return Math.max(0, Math.round((l + f - b) * 100) / 100);
+      if (zaehler(p) && !summe(p) && [b, l, f].every((x) => x === undefined || typeof x === 'number')) return Math.max(0, (l || 0) + (f || 0) - (b || 0)) || undefined;
       if (l === undefined) return f;
       if (f === undefined) return l;
+      // Bestwert im Quiz (Agenten-Fabrik): das bessere Ergebnis gilt
+      if (p === '' && l.alle > 0 && f.alle > 0) return f.n / f.alle > l.n / l.alle ? f : l;
       // Feste Plätze (Finanzrechner: Name 1 und Name 2) einzeln vergleichen
       if (/\/names$/.test(p) && [b, l, f].every((x) => Array.isArray(x) && x.length === l.length)) return l.map((x, i) => eins(b[i], x, f[i], p + '/' + i));
       if (Array.isArray(l) && Array.isArray(f)) return listen(Array.isArray(b) ? b : [], l, f, p);
@@ -126,8 +132,9 @@
     if (l === undefined) return fern;
     if (f === undefined) return lokal;
     if (b !== undefined && obj(l.log) && Array.isArray(l.routines)) zaehlt = new Set(l.routines.filter((r) => obj(r) && (r.limit || r.ziel > 1)).map((r) => String(r.id)));
+    summen = obj(b) && (Array.isArray(l.goals) || typeof l.lust === 'number');
     const sb = S(b), sl = S(l), sf = S(f);
-    if (sf === sb || (sl === sf && !zaehlt)) return lokal;
+    if (sf === sb || (sl === sf && !zaehler(''))) return lokal;
     if (sl === sb) return fern;
     return JSON.stringify(eins(b, l, f, ''), (k, v) => (typeof v === 'string' && lang.has(v) ? lang.get(v) : v));
   };
