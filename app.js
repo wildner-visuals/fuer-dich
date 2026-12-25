@@ -5,7 +5,7 @@ const STORE_KEY = 'fuer-dich:v1';
 const APP_ID = 'fuer-dich';
 const MAX_SWAPS = 2;          // so oft darf die Tagesaufgabe pro Tag gewechselt werden
 const GOAL = 100;             // eine Runde = 100 erledigte Aufgaben
-const NEWS_ID = '2026-12-22-hintergrund'; // neue Kennung = Hinweisfenster erscheint erneut
+const NEWS_ID = '2026-12-25-feinschliff'; // neue Kennung = Hinweisfenster erscheint erneut
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -583,10 +583,8 @@ function showNews() {
   $('#sheet-root').innerHTML = `<div class="backdrop"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="news-title">
     <div class="grab"></div><h2 id="news-title">✨ Neu in „Für dich“</h2>
     <ul class="news">
-      <li><b>Lebendiger Hintergrund:</b> Zwei kleine Lichter kreisen umeinander und wandern durch die App.</li>
-      <li><b>Nichts verpassen:</b> Steht in den nächsten 14 Tagen ein Tag an, siehst du ihn oben unter „Heute“ und kommst mit einem Tipp zu den Ideen.</li>
-      <li><b>Wünsche bleiben:</b> Brichst du „Verschenkt“ bei einem Wunsch ab, verschwindet er nicht mehr.</li>
-      <li><b>Fehler behoben:</b> Doppelt tippen speichert nichts mehr doppelt, und kurz nach Mitternacht hakst du die richtige Aufgabe ab.</li>
+      <li><b>Lesbarer:</b> Lange Namen und Wörter brechen jetzt sauber um und schieben nichts mehr aus dem Bild.</li>
+      <li><b>Wünsche:</b> Die Knöpfe sind gleich ausgerichtet.</li>
     </ul>
     <button class="btn" data-act="close-news">Verstanden</button></div></div>`;
 }
