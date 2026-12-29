@@ -15,6 +15,8 @@
   let bereit = false, fertig = false, timer = null;
   let seite = null;      // was die laufende App im Kopf hat; der Speicher kann schon mehr enthalten (andere Geräte, Jarvis)
   let fernStand = null;  // zuletzt gesehener Stand der Gruppe
+  // Was die App ohne Account von selbst schreibt (Vorgabewerte), gilt beim Anmelden nicht als eigene Daten
+  const FRISCH_K = 'gruppe.' + APP + '.frisch', startLeer = localStorage.getItem(KEY) === null;
 
   const lesen = (k, vorgabe) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? vorgabe : v; } catch (e) { return vorgabe; } };
   const liste = () => lesen(LISTE_K, []);
@@ -267,6 +269,9 @@
     if (aktiv() && bereit && fertig) vorAenderung(APP, aktivCode(), da);
     ablegen(APP, KEY, da === null || da === seite ? wert : mischen(seite, wert, da));
     seite = wert;
+    if (!aktiv() && (da === null ? startLeer : da === localStorage.getItem(FRISCH_K))) {
+      try { eingang.call(localStorage, FRISCH_K, localStorage.getItem(KEY)); } catch (e) {}
+    }
     if (aktiv() && bereit && fertig) {
       eingang.call(localStorage, OFFEN_K, '1');
       clearTimeout(timer);
@@ -342,13 +347,28 @@
     merken(neu, code);
     try { anwenden(fern, code); } catch (e) { merken(alteListe, alterCode); throw new Error('Der Speicher des Geräts ist voll. Es wurde nichts geändert.'); }
   };
+  // Erst als ungesendet merken: Bricht das Netz jetzt weg, bleiben Account und Daten, gesendet wird später
+  const ersterStand = (code) => {
+    const da = localStorage.getItem(KEY) != null;
+    eingang.call(localStorage, OFFEN_K, da ? '1' : '0');
+    if (da) try { hochladen(code); } catch (e) {}
+  };
+  // Gerätedaten und Account zusammenlegen: Nichts fällt weg, bei Widerspruch gilt der Account
+  const vereint = (hier, dort) => {
+    const roh = mischen(null, dort, hier);
+    try { // Name 1 und Name 2 (Finanzrechner) sind feste Plätze, keine Liste zum Zusammenlegen
+      const a = JSON.parse(dort), r = JSON.parse(roh);
+      if (a.settings && a.settings.names) { r.settings.names = a.settings.names; return JSON.stringify(r); }
+    } catch (e) {}
+    return roh;
+  };
   const anlegen = (name) => {
     sichern();
     const erste = erstGruppe();
     const z = rpc('grp_create', { p_name: name })[0];
     merken([...liste(), { code: z.code, name: z.name }], z.code);
     bereit = true;
-    if (erste) hochladen(z.code); // erste Gruppe: der Stand auf diesem Gerät kommt hinein
+    if (erste) ersterStand(z.code); // erste Gruppe: der Stand auf diesem Gerät kommt hinein
     else { anwenden(null); eingang.call(localStorage, OFFEN_K, '0'); } // weitere Gruppe startet leer
     return z.code;
   };
@@ -359,9 +379,15 @@
     if (!z) throw new Error('Der Gruppencode stimmt nicht.');
     const roh = holen(code);
     const neu = [...liste().filter((g) => g.code !== code), { code: code, name: z.name }];
-    if (roh.roh == null && erste) { merken(neu, code); hochladen(code); } else umstellen(neu, code, roh);
+    const hier = localStorage.getItem(KEY);
+    // Erstes Anmelden mit eigenen Daten auf dem Gerät: nie still ersetzen
+    if (erste && roh.roh != null && hier != null && hier !== localStorage.getItem(FRISCH_K) && klein(hier) !== klein(roh.roh)) {
+      if (!window.confirm(W.zusammen(z.name))) return null;
+      ablegen(APP, KEY, vereint(hier, roh.roh));
+      merken(neu, code); ersterStand(code);
+    } else if (roh.roh == null && erste) { merken(neu, code); ersterStand(code); }
+    else { umstellen(neu, code, roh); eingang.call(localStorage, OFFEN_K, '0'); }
     bereit = true;
-    eingang.call(localStorage, OFFEN_K, '0');
     return code;
   };
   const wechseln = (code) => {
@@ -394,6 +420,7 @@
     neuNeu: 'Neuer Account erstellen', platz: 'Name, z. B. dein Vorname', leer: 'Noch kein Account auf diesem Gerät.',
     startLeer: 'Der neue Account startet leer.', uebernehmen: 'Der Stand auf diesem Gerät wird in den neuen Account übernommen.',
     anlegen: 'Account erstellen', beitreten: 'Mit Account-Code anmelden', beitrittTitel: 'Mit Account-Code anmelden', austreten: 'Abmelden',
+    zusammen: (n) => 'Auf diesem Gerät liegen schon eigene Daten. Mit dem Account „' + n + '“ zusammenführen? Aus dem Account geht nichts verloren. Was in beiden steht, gilt aus dem Account.',
     bestaetigung: (n) => 'Account „' + n + '“ von diesem Gerät abmelden? Der Account bleibt gespeichert, du kommst mit dem Account-Code wieder hinein.',
     namePflicht: 'Bitte einen Namen eingeben.', codePflicht: 'Bitte den Account-Code eingeben.', codeFalsch: 'Der Account-Code stimmt nicht.',
     torText: 'Diese App speichert deine Sachen in deinem eigenen Account. Erstelle einen Account oder melde dich mit deinem Account-Code an, um auf jedem Gerät weiterzumachen.',
@@ -405,6 +432,7 @@
     platz: 'Name, z. B. Urlaub Juli', leer: 'Noch keine Gruppe auf diesem Gerät.',
     startLeer: 'Die neue Gruppe startet leer.', uebernehmen: 'Der Stand auf diesem Gerät wird in die neue Gruppe übernommen.',
     anlegen: 'Neue Gruppe anlegen', beitreten: 'Gruppe beitreten', beitrittTitel: 'Gruppe beitreten', austreten: 'Austreten',
+    zusammen: (n) => 'Auf diesem Gerät liegen schon eigene Daten. In die Gruppe „' + n + '“ übernehmen? Dann sehen sie auch die anderen. Was in beiden steht, gilt aus der Gruppe.',
     bestaetigung: (n) => 'Gruppe „' + n + '“ von diesem Gerät entfernen? Die Gruppe bleibt für die anderen bestehen.',
     namePflicht: 'Bitte einen Namen eingeben.', codePflicht: 'Bitte den Gruppencode eingeben.', codeFalsch: 'Der Gruppencode stimmt nicht.',
     torText: 'Diese App gehört zu einer Gruppe. Lege eine neue Gruppe an oder tritt mit einem Gruppencode bei.',
@@ -535,7 +563,7 @@
     el.querySelector('[data-aktion="beitreten"]').onclick = () => {
       const code = codeAus(el.querySelector('#g-code').value);
       if (!code) return fehler(W.codePflicht);
-      try { beitreten(code); location.reload(); }
+      try { if (beitreten(code) === null) return fehler('Nichts geändert. Die Daten bleiben auf diesem Gerät.'); location.reload(); }
       catch (e) { fehler(e.message === 'Der Gruppencode stimmt nicht.' ? W.codeFalsch : W.beitrittFehler); }
     };
   };
