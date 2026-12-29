@@ -5,7 +5,7 @@ const STORE_KEY = 'fuer-dich:v1';
 const APP_ID = 'fuer-dich';
 const MAX_SWAPS = 2;          // so oft darf die Tagesaufgabe pro Tag gewechselt werden
 const GOAL = 100;             // eine Runde = 100 erledigte Aufgaben
-const NEWS_ID = '2026-12-25-feinschliff'; // neue Kennung = Hinweisfenster erscheint erneut
+const NEWS_ID = '2026-12-29-runde'; // neue Kennung = Hinweisfenster erscheint erneut
 
 /* ---------- Hilfsfunktionen ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -221,11 +221,12 @@ function openDaySheet(id) {
     $('#day-name').value = q.dataset.quick; $('#day-year').checked = q.dataset.quick !== 'Urlaub';
   });
   $('#day-save').onclick = () => {
+    if ($('.sheet')?.dataset.fertig) return;
     const name = $('#day-name').value.trim(), date = $('#day-date').value, yearly = $('#day-year').checked;
     if (!name) { $('#day-name').focus(); toast('Bitte einen Namen eintragen.'); return; }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { toast('Bitte ein Datum wählen.'); return; }
     if (x) Object.assign(x, { name, date, yearly }); else S.days.push({ id: uid(), name, date, yearly });
-    save(); closeSheet(); render(true); toast('Gespeichert');
+    save(); fertigSpeichern($('#day-save'), () => { closeSheet(); render(true); toast('Gespeichert'); });
   };
   if (x) $('#day-del').onclick = () => {
     S.days = S.days.filter(d => d !== x); save(); closeSheet(); render(true);
@@ -271,12 +272,13 @@ function openGiftSheet(id, idea, nachSpeichern) {
     s.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === cur));
   });
   $('#gift-save').onclick = () => {
+    if ($('.sheet')?.dataset.fertig) return;
     const name = $('#gift-name').value.trim(), date = $('#gift-date').value;
     if (!name) { $('#gift-name').focus(); toast('Bitte eintragen, was es war.'); return; }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { toast('Bitte ein Datum wählen.'); return; }
     if (g) Object.assign(g, { name, date, occ, mood }); else S.gifts.push({ id: uid(), name, date, occ, mood, idea: (idea && idea.id) || '' });
     nachSpeichern?.();
-    save(); closeSheet(); render(true); toast('Gespeichert');
+    save(); fertigSpeichern($('#gift-save'), () => { closeSheet(); render(true); toast('Gespeichert'); });
   };
   if (g) $('#gift-del').onclick = () => {
     S.gifts = S.gifts.filter(x => x !== g); save(); closeSheet(); render(true);
@@ -293,6 +295,7 @@ const ABEND_FRAGEN = [
   'Welche Kleinigkeit soll ich dir öfter machen?', 'Wann hast du dich heute gesehen gefühlt?',
 ];
 function dayOfYear() { return dayNum(dateStr()) - dayNum(`${new Date().getFullYear()}-01-01`) + 1; }
+const HAKEN_BILD = '<svg class="gross-haken" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21"/><path d="M15 24.5l6.5 6.5L33.5 18" pathLength="1"/></svg>';
 function viewHeute() {
   ensureToday();
   const td = S.tasks.today, task = taskById(td.id), g = TASK_GROUPS[task.g];
@@ -301,32 +304,27 @@ function viewHeute() {
   const recent = [...S.tasks.history].reverse().slice(0, 15);
   const nah = upcomingDays().filter(x => x.left <= 14)[0];
   let h = nah ? `<section class="card nah"><div><b>${esc(nah.name)}</b><span>${nah.left === 0 ? 'ist heute' : inDays(nah.left)}</span></div><button class="btn secondary small" data-act="nah-ideen">Idee suchen</button></section>` : '';
+  // Aufgabe und Knopf stehen zusammen in einer Karte, damit „Erledigt“ ohne Scrollen erreichbar ist
   h += `<section class="card task ${td.done ? 'done' : ''}">
-    <span class="chip">${g.icon} ${g.label}</span>
-    ${td.done ? '<div class="done-badge">✓ Erledigt – schön gemacht!</div>' : ''}
+    ${td.done ? `<div class="done-badge">${HAKEN_BILD}<span>Erledigt – schön gemacht!</span></div>` : `<span class="chip">${g.icon} ${g.label}</span>`}
     <p class="big">${esc(task.t)}</p>
-    ${td.done ? '<p class="hint">Morgen wartet die nächste Aufgabe auf dich.</p>' : ''}
-    <button class="btn ghost small" data-act="share-task">📤 Diese Aufgabe teilen</button>
+    ${td.done ? `<p class="hint">Morgen wartet die nächste Aufgabe auf dich.</p>
+    <div class="row"><button class="btn ghost small" data-act="share-task">Teilen</button><button class="btn ghost small" data-act="undo-task">Doch noch nicht</button></div>`
+    : `<button class="btn" data-act="done-task">✓ Erledigt</button>
+    <div class="row"><button class="btn secondary small" data-act="swap-task" ${left ? '' : 'disabled'}>${left ? 'Andere Aufgabe' : 'Kein Wechsel mehr'}</button><button class="btn ghost small" data-act="share-task">Teilen</button></div>
+    <p class="hint swap-hint" role="status">${left === MAX_SWAPS ? 'Du kannst heute zweimal wechseln. Zurück geht nicht.'
+        : left ? 'Noch ein Wechsel. Die Aufgabe danach gilt für heute.' : 'Diese Aufgabe ist deine für heute. Morgen gibt es wieder 2 Wechsel.'}</p>`}
   </section>
   <section class="card abend"><span class="chip">🌙 Frage für heute Abend</span><p class="big">${esc(ABEND_FRAGEN[dayOfYear() % ABEND_FRAGEN.length])}</p></section>`;
-  h += td.done
-    ? `<button class="btn ghost" data-act="undo-task">Doch noch nicht erledigt</button>`
-    : `<div class="stack"><button class="btn" data-act="done-task">✓ Erledigt</button>
-       <button class="btn secondary" data-act="swap-task" ${left ? '' : 'disabled'}>${left ? 'Andere Aufgabe' : 'Kein Wechsel mehr heute'}</button></div>
-       <div class="swaps" role="status">
-         <span class="dots" aria-hidden="true">${Array.from({ length: MAX_SWAPS }, (_, i) => `<i class="${i < td.swaps ? 'used' : ''}"></i>`).join('')}</span>
-         <span><b>${td.swaps} von ${MAX_SWAPS}</b> Wechseln verbraucht</span>
-       </div>
-       <p class="hint swap-hint">${left === MAX_SWAPS ? 'Zurück geht nicht – jede übersprungene Aufgabe ist für heute weg.'
-         : left ? 'Noch ein Wechsel. Die Aufgabe danach gilt für heute.' : 'Diese Aufgabe ist deine für heute. Morgen gibt es wieder 2 Wechsel.'}</p>`;
-  h += daysHTML();
-  h += `<div class="stats" style="margin-top:18px">
-    <div class="stat"><b>${streak()}</b><span>Tage in Folge</span></div>
+  const serie = streak(), voll = goal.count === GOAL;
+  h += `<section class="card runde${voll ? ' voll' : ''}"><div class="runde-kopf">${voll ? HAKEN_BILD : ''}<div><h2>${voll ? `Runde ${goal.round} geschafft` : `Runde ${goal.round}`}</h2>
+      <p>${voll ? `${GOAL} kleine Gesten. Mit der nächsten beginnt eine neue Runde.` : goal.count ? `<b>${goal.count} von ${GOAL}</b> Aufgaben, noch ${GOAL - goal.count}` : `${GOAL} kleine Gesten sind das Ziel. Die erste wartet oben.`}</p></div></div>
+    <div class="bar" role="progressbar" aria-label="Fortschritt zum Ziel" aria-valuemin="0" aria-valuemax="${GOAL}" aria-valuenow="${goal.count}"><span style="width:${goal.count / GOAL * 100}%"></span></div>
+    <div class="stats"><div class="stat"><b>${serie}</b><span>${serie === 1 ? 'Tag' : 'Tage'} in Folge</span></div>
     <div class="stat"><b>${laengsteSerie()}</b><span>längste Serie</span></div>
-    <div class="stat"><b>${goal.count}/${GOAL}</b><span>Runde ${goal.round}</span></div>
     <div class="stat"><b>${S.tasks.history.length}</b><span>insgesamt</span></div></div>
-    <div class="bar" role="progressbar" aria-label="Fortschritt zum Ziel" aria-valuemin="0" aria-valuemax="${GOAL}" aria-valuenow="${goal.count}"><span style="width:${Math.round(goal.count / GOAL * 100)}%"></span></div>
-    <p class="hint">Dein Ziel: ${GOAL} erledigte Aufgaben. Sie kommen zufällig aus ${TASKS.length} Möglichkeiten; erledigte erst wieder, wenn alle dran waren.</p>`;
+    <p class="hint">Die Aufgaben kommen zufällig aus ${TASKS.length} Möglichkeiten. Erledigte kommen erst wieder, wenn alle dran waren.</p></section>`;
+  h += daysHTML();
   if (recent.length) {
     h += `<button class="btn ghost small" style="margin-top:8px" data-act="toggle-history">${ui.history ? 'Verlauf ausblenden' : 'Verlauf anzeigen'}</button>`;
     if (ui.history) h += `<ul class="list" style="margin-top:12px">${recent.map(r => `<li class="item"><div class="meta"><span>${fmtDate(r.date)}</span><span>${TASK_GROUPS[taskById(r.id).g].icon}</span></div><p>${esc(taskById(r.id).t)}</p></li>`).join('')}</ul>`;
@@ -343,13 +341,14 @@ function viewVorlieben() {
     <button class="pill" aria-pressed="${f === 'alle'}" data-act="filter" data-v="alle">Alle (${S.prefs.length})</button>
     ${Object.entries(PREF_CATS).filter(([k]) => used.has(k)).map(([k, c]) => `<button class="pill" aria-pressed="${f === k}" data-act="filter" data-v="${k}">${c.icon} ${c.label}</button>`).join('')}</div>`;
   if (!list.length) {
-    h += `<div class="empty"><span class="e">📝</span>${S.prefs.length ? 'Nichts in dieser Kategorie.' : `Noch nichts notiert.<br>Wenn ${partner() ? esc(partner()) : 'dein Schatz'} etwas erwähnt oder sich etwas wünscht – halte es hier kurz fest.`}</div>`;
+    h += `<div class="empty"><span class="e">📝</span><b>Noch nichts notiert</b>${partner() ? esc(partner()) : 'Dein Schatz'} erwähnt etwas Schönes? Halte es kurz fest, dann passen die Geschenkideen besser.</div>`;
   } else {
     h += `<ul class="list">${list.map(p => {
       const c = PREF_CATS[p.cat];
       return `<li class="item ${p.neg ? 'neg' : ''}"><div class="meta"><span>${c.icon} ${c.label}${p.neg ? ' · Lieber nicht' : ''}</span>
         <button class="icon-btn" data-act="edit-pref" data-id="${esc(p.id)}" aria-label="Bearbeiten">✏️</button></div><p>${esc(p.text)}</p></li>`;
     }).join('')}</ul>`;
+    if (S.prefs.length < 5) h += `<p class="hint merke">Schon ab wenigen Notizen werden die Geschenkideen persönlicher. Gut zu wissen: Lieblingsessen, Größen, Farben, Orte.</p>`;
   }
   h += `<button class="fab" data-act="add-pref">＋ Notieren</button>`;
   return h;
@@ -399,7 +398,7 @@ function viewIdeen() {
   const shown = ui.favs ? scored : scored.slice(page * perPage, page * perPage + perPage);
 
   h += `<div class="row" style="margin-bottom:12px"><button class="pill" aria-pressed="${ui.favs}" data-act="toggle-favs">★ Gemerkt (${S.favs.length})</button><button class="pill" data-act="zufall">🎲 Überrasch mich</button></div>`;
-  if (!shown.length) h += `<div class="empty"><span class="e">♡</span>Noch nichts gemerkt.</div>`;
+  if (!shown.length) h += `<div class="empty"><span class="e">♡</span><b>Noch nichts gemerkt</b>Tippe bei einer Idee auf den Stern, dann findest du sie hier wieder.</div>`;
   h += shown.map(({ i, hits }) => {
     const note = hits.length ? hits[hits.length - 1] : null;   // jüngste passende Notiz, springt nicht beim Neuzeichnen
     const fav = S.favs.includes(i.id);
@@ -486,6 +485,8 @@ function render(keepScroll) {
 function celebrate() {
   const card = $('.task'); if (!card) return;
   card.classList.add('celebrate');
+  const balken = $('.runde .bar > span'), jetzt = goalProgress().count;   // Balken wächst nur um den neuen Schritt
+  if (balken && !calm()) balken.animate([{ width: `${Math.max(0, jetzt - 1) / GOAL * 100}%` }, { width: `${jetzt / GOAL * 100}%` }], { duration: 600, delay: 300, fill: 'backwards', easing: 'ease-out' });
   document.querySelectorAll('.stats .stat').forEach(s => s.classList.add('bump'));
   if (calm()) return;
   const b = document.createElement('div'); b.className = 'burst'; b.setAttribute('aria-hidden', 'true');
@@ -496,6 +497,15 @@ function celebrate() {
     b.append(dot);
   }
   card.append(b); setTimeout(() => b.remove(), 900);
+}
+
+// Nach dem Speichern: Ring und Haken im Knopf, dann erst schließen. Die Daten sind da schon gesichert.
+function fertigSpeichern(knopf, weiter) {
+  const sheet = knopf.closest('.sheet');
+  if (!window.Feinschliff) return weiter();
+  sheet.dataset.fertig = '1';
+  Feinschliff.ring(knopf).haken(200);
+  setTimeout(() => { if (sheet.isConnected && !sheet.closest('.closing')) weiter(); else render(true); }, 620);
 }
 
 /* ---------- Toast & Sheet ---------- */
@@ -540,12 +550,13 @@ function openPrefSheet(id) {
     document.querySelectorAll('#cat-seg button').forEach(x => x.setAttribute('aria-pressed', x === b));
   });
   $('#pref-save').onclick = () => {
+    if ($('.sheet')?.dataset.fertig) return;
     const text = $('#pref-text').value.trim();
     if (!text) { $('#pref-text').focus(); toast('Bitte etwas eintragen.'); return; }
     const neg = $('#pref-neg').checked;
     if (p) Object.assign(p, { text, cat, neg });
     else S.prefs.push({ id: uid(), text, cat, neg, created: dateStr() });
-    save(); closeSheet(); ui.filter = 'alle'; render(true); toast('Gespeichert');
+    save(); fertigSpeichern($('#pref-save'), () => { closeSheet(); ui.filter = 'alle'; render(true); toast('Gespeichert'); });
   };
   if (p) $('#pref-del').onclick = () => {
     if (!confirm('Diese Notiz löschen?')) return;
@@ -567,10 +578,11 @@ function openWishSheet() {
     <div class="stack" style="margin-top:16px"><button class="btn" id="wish-save">Speichern</button></div></div></div>`;
   $('.sheet').addEventListener('click', e => e.stopPropagation());
   $('#wish-save').onclick = () => {
+    if ($('.sheet')?.dataset.fertig) return;
     const text = $('#wish-text').value.trim();
     if (!text) { $('#wish-text').focus(); toast('Bitte etwas eintragen.'); return; }
     S.wishes.push({ id: uid(), von: ichNr(), text, created: dateStr(), done: false });
-    save(); closeSheet(); render(true); toast('Gespeichert');
+    save(); fertigSpeichern($('#wish-save'), () => { closeSheet(); render(true); toast('Gespeichert'); });
   };
   $('#wish-text').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('#wish-save').click(); } });
   setTimeout(() => $('#wish-text').focus(), 120);
@@ -583,8 +595,9 @@ function showNews() {
   $('#sheet-root').innerHTML = `<div class="backdrop"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="news-title">
     <div class="grab"></div><h2 id="news-title">✨ Neu in „Für dich“</h2>
     <ul class="news">
-      <li><b>Lesbarer:</b> Lange Namen und Wörter brechen jetzt sauber um und schieben nichts mehr aus dem Bild.</li>
-      <li><b>Wünsche:</b> Die Knöpfe sind gleich ausgerichtet.</li>
+      <li><b>Schneller erledigt:</b> Der Knopf steht jetzt direkt bei der Aufgabe.</li>
+      <li><b>Eure Runde:</b> Ein Balken zeigt, wie viele der 100 Aufgaben schon geschafft sind.</li>
+      <li><b>Merken:</b> Der Stern fliegt zu „Gemerkt“, dort findest du die Idee wieder.</li>
     </ul>
     <button class="btn" data-act="close-news">Verstanden</button></div></div>`;
 }
@@ -636,8 +649,11 @@ document.addEventListener('click', e => {
       const td = S.tasks.today; if (td.done) break; td.done = true;
       if (!S.tasks.done.includes(td.id)) S.tasks.done.push(td.id);
       S.tasks.history.push({ date: td.date, id: td.id, round: Math.floor(S.tasks.history.length / GOAL) + 1 });
-      save(); window.pushStatusMelden?.(true, td.date); ui.fx = 'done'; render(true);
-      toast('Super – das kommt an', 'Rückgängig', undoTask); break;
+      save(); window.pushStatusMelden?.(true, td.date);
+      // Gezählt ist schon. Kurzer Haken im Knopf, dann die Karte im neuen Stand zeigen.
+      const weiter = () => { ui.fx = ui.tab === 'heute' ? 'done' : null; if (ui.tab === 'heute') render(true); toast('Super – das kommt an', 'Rückgängig', undoTask); };
+      if (!window.Feinschliff) { weiter(); break; }
+      Feinschliff.ring(el).haken(200); setTimeout(weiter, 620); break;
     }
     case 'undo-task': undoTask(); break;
     case 'nah-ideen': ui.tab = 'ideen'; render(); break;
@@ -674,7 +690,11 @@ document.addEventListener('click', e => {
       const id = el.dataset.id;
       const added = !S.favs.includes(id);
       S.favs = added ? [...S.favs, id] : S.favs.filter(f => f !== id);
-      if (added) ui.popFav = id;
+      if (added) {
+        ui.popFav = id;
+        const ziel = $('[data-act=toggle-favs]');   // Stern fliegt zu „Gemerkt“, wenn der Knopf zu sehen ist
+        if (ziel && ziel.getBoundingClientRect().top > 0) window.Feinschliff?.bogen(el, ziel, { inhalt: '<span class="flug">★</span>' });
+      }
       save(); render(true); if (added) toast('Gemerkt'); break;
     }
     case 'ich': try { if (v) localStorage.setItem('fuer-dich:ich', v); else localStorage.removeItem('fuer-dich:ich'); } catch {} render(true); toast(v ? 'Gespeichert' : 'Allein-Modus'); break;

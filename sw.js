@@ -1,7 +1,7 @@
 /* Service Worker: macht die App offline nutzbar. Bei Änderungen an Dateien VERSION erhöhen. */
-const VERSION = 'v62';
+const VERSION = 'v63';
 const CACHE = 'fuer-dich-' + VERSION;
-const FILES = ['szene.js', 'gruppe.js', './', 'hilfe.js', 'ziehen.js', 'zoomsperre.js', 'push.js', 'index.html', 'style.css', 'kopf.svg', 'data.js', 'app.js', 'kalender.js', 'manifest.webmanifest',
+const FILES = ['feinschliff.js', 'szene.js', 'gruppe.js', './', 'hilfe.js', 'ziehen.js', 'zoomsperre.js', 'push.js', 'index.html', 'style.css', 'kopf.svg', 'data.js', 'app.js', 'kalender.js', 'manifest.webmanifest',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
