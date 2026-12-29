@@ -2,7 +2,7 @@
    Quelle der Regeln: Gedächtnis, „Design-Details aus Vorbild-Videos“.
    Einbau in index.html, möglichst VOR app.js (dann wird schon der erste Aufbau weich eingeblendet):
    <script src="feinschliff.js" defer></script>
-   Ganze Teile abschalten: data-ohne="staffeln,druecken,ziffern,icon,schliessen,schatten,einzeilig,schrift,rand,fokus" am Script.
+   Ganze Teile abschalten: data-ohne="staffeln,druecken,ziffern,icon,schliessen,schatten,einzeilig,schrift,rand,fokus,welle,kopiert,schuetteln" am Script.
    Einen Bereich ausnehmen: data-kein-feinschliff an das Element (gilt für alles darin).
 
    Grundsatz: Automatisches ändert keine Texte und keine Klassen der App, nur data-fs-Merkmale und den Farbton schwarzer Schatten. Bewegungen laufen über die
@@ -303,6 +303,138 @@ ${an('schliessen') ? `@media (prefers-reduced-motion:no-preference){
       gedrueckt = { e, sx, sy, a: e.animate([{}, { scale: `${sx} ${sy}` }], { duration: 110, easing: 'ease-out', fill: 'forwards' }) };
     }, { capture: true, passive: true });
     for (const n of ['pointerup', 'pointercancel', 'blur', 'dragstart']) addEventListener(n, loslassen, { capture: true, passive: true });
+  }
+
+  /* ---------- Knopf-Reaktionen (Vorbild „36 Knopf-Reaktionen“: 2 Welle, 23 Kopiert, 24 Schütteln) ---------- */
+  // Alles liegt als Ebene über der App: kein Kind im Knopf, kein geändertes position/overflow, Klicks laufen unberührt durch.
+  const ueberLegen = (bezug) => {
+    const d = ebene();
+    wurzel.append(d);
+    // Fenster (dialog, popover) liegen über allem: die Ebene muss dann selbst nach ganz oben
+    if (inDialog(bezug)) {
+      if (!d.showPopover) { d.remove(); return null; }
+      d.popover = 'manual';
+      d.style.cssText += ';width:100%;height:100%;max-width:none;max-height:none;border:0;background:transparent';
+      d.showPopover();
+    }
+    return d;
+  };
+  const trifft = (b, x, y) => { const t = document.elementFromPoint(x, y); return !!t && b.contains(t); };
+  const welle = (b, x, y, vorher) => {
+    if (!b.isConnected) return;
+    const r = b.getBoundingClientRect(), c = cs(b);
+    // Hat der Klick die Ansicht gewechselt oder den Knopf verschoben: keine Welle im Leeren
+    if (!imBild(r) || Math.abs(r.left - vorher.left) > 3 || Math.abs(r.top - vorher.top) > 3 || !trifft(b, x, y)) return;
+    const d = ueberLegen(b); if (!d) return;
+    const feld = document.createElement('div');
+    feld.style.cssText = `position:absolute;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;overflow:hidden;border-radius:${c.borderRadius}`;
+    const px = x - r.left, py = y - r.top, weit = Math.hypot(Math.max(px, r.width - px), Math.max(py, r.height - py));
+    const k = document.createElement('div');
+    k.style.cssText = `position:absolute;left:${px - weit}px;top:${py - weit}px;width:${weit * 2}px;height:${weit * 2}px;border-radius:50%;background:${c.color}`;
+    feld.append(k); d.append(feld);
+    let uhr;
+    const weg = () => { clearTimeout(uhr); ebenen.delete(weg); d.remove(); };
+    ebenen.add(weg); uhr = setTimeout(weg, 500);
+    k.animate([{ transform: 'scale(.1)', opacity: .28 }, { opacity: .2, offset: .5 }, { transform: 'scale(1)', opacity: 0 }], { duration: 450, easing: 'ease-out', fill: 'forwards' });
+  };
+  let letzterKnopf = null, letzteTat = -1e9;
+  if (kann) {
+    addEventListener('keydown', (ev) => { if (ev.key === 'Enter') letzteTat = performance.now(); }, { capture: true, passive: true });
+    addEventListener('click', (ev) => {
+      if (!(ev.target instanceof Element)) return;
+      letzteTat = performance.now();
+      const b = ev.target.closest(KNOPF);
+      if (!b || !erlaubt(b)) { letzterKnopf = null; return; }
+      const r = b.getBoundingClientRect();
+      letzterKnopf = { b, r, zeit: letzteTat, innen: b.innerHTML };
+      if (!an('welle') || ruhig() || b.disabled || b.draggable || ev.target.closest('input,select,textarea,label')) return;
+      // Nur auf echten Knopfgrößen; große Kacheln bleiben ruhig
+      const c = cs(b);
+      if (c.display === 'inline' || c.touchAction === 'none' || r.width < 28 || r.height < 24 || r.height > 120) return;
+      const tastatur = ev.detail === 0 && !ev.clientX && !ev.clientY;
+      const x = tastatur ? r.left + r.width / 2 : ev.clientX, y = tastatur ? r.top + r.height / 2 : ev.clientY;
+      requestAnimationFrame(() => welle(b, x, y, r));
+    }, { capture: true, passive: true });
+  }
+
+  /* „Kopiert“ mit Haken, aber nur, wenn die App selbst nichts dazu zeigt */
+  const KOPIERT = /kopiert|zwischenablage|copied/i;
+  const meldungen = () => {
+    let n = 0;
+    const lauf = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let t; (t = lauf.nextNode());) {
+      if (!KOPIERT.test(t.data)) continue;
+      const e = t.parentElement;
+      if (!e || /^(SCRIPT|STYLE|TEMPLATE)$/.test(e.tagName)) continue;
+      if (e.checkVisibility ? e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) : e.getClientRects().length) n++;
+    }
+    return n;
+  };
+  const kopiertZeigen = (k, davor) => setTimeout(() => {
+    const { b, r: alt, innen } = k;
+    // Die App meldet es selbst (Hinweis, geänderter Knopf, Ladering): nicht doppeln
+    if (meldungen() > davor || (b.isConnected && (b.innerHTML !== innen || 'fsVerdeckt' in b.dataset || b.hasAttribute('aria-busy') || KOPIERT.test(b.textContent)))) return;
+    if ([...document.querySelectorAll('[role="status"],[role="alert"],[aria-live],.toast,#toast')].some((e) => KOPIERT.test(e.textContent) && e.getClientRects().length && +cs(e).opacity > 0 && cs(e).visibility !== 'hidden')) return;
+    const da = b.isConnected && b.getClientRects().length, r = da ? b.getBoundingClientRect() : alt;
+    const d = ueberLegen(da ? b : document.body); if (!d) return;
+    d.removeAttribute('aria-hidden');
+    const p = document.createElement('div');
+    p.setAttribute('role', 'status');
+    p.style.cssText = 'position:absolute;display:flex;align-items:center;gap:6px;padding:7px 12px;border-radius:999px;background:#1d2126;color:#fff;font:600 14px/1.2 system-ui,sans-serif;white-space:nowrap;box-shadow:0 4px 14px rgb(0 0 0 / .3)';
+    p.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7" pathLength="100" stroke-dasharray="100"/></svg>Kopiert';
+    d.append(p);
+    const w = p.offsetWidth, h = p.offsetHeight;
+    p.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
+    p.style.top = (r.top - h - 8 >= 8 ? r.top - h - 8 : Math.min(innerHeight - h - 8, r.bottom + 8)) + 'px';
+    let uhr;
+    const weg = () => { clearTimeout(uhr); ebenen.delete(weg); d.remove(); };
+    ebenen.add(weg); uhr = setTimeout(weg, 1400);
+    p.animate(ruhig() ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: 'translateY(8px) scale(.8)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.34,1.56,.64,1)', fill: 'backwards' });
+    if (!ruhig()) p.querySelector('path').animate([{ strokeDashoffset: 100 }, { strokeDashoffset: 0 }], { duration: 300, delay: 80, fill: 'backwards' });
+    p.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, delay: 1200, fill: 'forwards' });
+  }, 250);
+  // Gehört das Kopieren zu einem Knopfdruck? Stand merken, bevor die App reagiert.
+  const kopierStand = () => {
+    const k = letzterKnopf;
+    return k && performance.now() - k.zeit < 4000 ? { k, davor: meldungen() } : null;
+  };
+  if (an('kopiert') && kann) {
+    try {
+      const ablage = navigator.clipboard;
+      for (const name of ablage ? ['writeText', 'write'] : []) {
+        const echt = ablage[name];
+        if (typeof echt !== 'function') continue;
+        ablage[name] = function (...werte) {
+          let s = null; try { s = kopierStand(); } catch (x) { /* Kopieren geht vor */ }
+          const lauf = echt.apply(ablage, werte);
+          if (s) lauf.then(() => kopiertZeigen(s.k, s.davor), () => {});
+          return lauf;
+        };
+      }
+      const befehl = document.execCommand;
+      document.execCommand = function (name, ...rest) {
+        let s = null; if (String(name).toLowerCase() === 'copy') try { s = kopierStand(); } catch (x) { /* Kopieren geht vor */ }
+        const ok = befehl.call(document, name, ...rest);
+        if (s && ok) kopiertZeigen(s.k, s.davor);
+        return ok;
+      };
+    } catch (x) { /* Zwischenablage gesperrt: dann ohne Zeichen */ }
+  }
+
+  /* Schütteln bei ungültiger Eingabe (Browser-Prüfung oder aria-invalid der App), nur kurz nach Tippen auf Knopf oder Enter */
+  const geschuettelt = new WeakMap();
+  const schuetteln = (e) => {
+    const t = performance.now();
+    if (!(e instanceof Element) || !erlaubt(e) || t - letzteTat > 1000 || t - (geschuettelt.get(e) || -1e9) < 600) return;
+    if (cs(e).animationName !== 'none' || !e.getClientRects().length) return; // App bewegt selbst
+    geschuettelt.set(e, t);
+    e.animate(ruhig() ? [{ opacity: 1 }, { opacity: .35 }, { opacity: 1 }] : [0, -6, 6, -4, 4, -2, 0].map((v) => ({ translate: v + 'px' })), { duration: 380 });
+  };
+  if (an('schuetteln') && kann) {
+    addEventListener('invalid', (ev) => schuetteln(ev.target), { capture: true, passive: true });
+    new MutationObserver((r) => {
+      for (const { target } of r) if (target.getAttribute('aria-invalid') === 'true') requestAnimationFrame(() => schuetteln(target));
+    }).observe(wurzel, { subtree: true, attributes: true, attributeFilter: ['aria-invalid'] });
   }
 
   /* ---------- Fokusrahmen, wo die App ihn ganz entfernt hat ---------- */
